@@ -1,0 +1,16 @@
+[
+  {
+    "id": "customer-support",
+    "name": "Customer Support",
+    "description": "Chatflow for product questions and ticket triage.",
+    "mode": "chatflow",
+    "apiKey": "app-xxxxxxxxxxxxxxxxxxxxxxxx"
+  },
+  {
+    "id": "research-agent",
+    "name": "Research Agent",
+    "description": "Agent that researches a topic and returns a structured brief.",
+    "mode": "agent",
+    "apiKey": "app-yyyyyyyyyyyyyyyyyyyyyyyy"
+  }
+]

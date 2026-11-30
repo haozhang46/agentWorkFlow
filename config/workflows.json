@@ -1,0 +1,16 @@
+[
+  {
+    "id": "sample-support",
+    "name": "Sample Support Chatflow",
+    "description": "Local mock when Dify is offline. Replace apiKey with a real Dify app key.",
+    "mode": "chatflow",
+    "apiKey": ""
+  },
+  {
+    "id": "sample-agent",
+    "name": "Sample Research Agent",
+    "description": "Mock agent that streams a short research reply for UI demos.",
+    "mode": "agent",
+    "apiKey": ""
+  }
+]

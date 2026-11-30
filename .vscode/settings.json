@@ -1,0 +1,10 @@
+{
+  "tailwindCSS.experimental.configFile": "app/globals.css",
+  "tailwindCSS.classFunctions": [
+    "cva",
+    "cn",
+    "cx",
+    "clsx",
+    "tv"
+  ]
+}

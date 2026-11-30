@@ -1,0 +1,12 @@
+node_modules
+.next
+.git
+docker/dify
+npm-debug.log*
+README.md
+AGENTS.md
+.env
+.env.*
+!.env.example
+**/*.md
+!config/**
