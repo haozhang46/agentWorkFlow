@@ -1,20 +1,23 @@
 {
-  "$schema": "https://createui.co/schema.json",
-  "rsc": true,
+  "$schema": "https://ui.shadcn.com/schema.json",
+  "style": "new-york",
+  "rsc": false,
   "tsx": true,
   "tailwind": {
     "config": "",
-    "css": "app/globals.css",
-    "baseColor": "blue",
-    "cssVariables": true,
+    "css": "src/index.css",
+    "baseColor": "neutral",
+    "cssVariables": false,
     "prefix": ""
   },
-  "iconLibrary": "createui",
   "aliases": {
-    "components": "@/components",
-    "utils": "@/lib/utils",
-    "ui": "@/components/ui",
-    "lib": "@/lib",
-    "hooks": "@/hooks"
+    "components": "src/presentation/components",
+    "ui": "src/presentation/components/base",
+    "lib": "src/presentation",
+    "hooks": "src/presentation",
+    "utils": "src/presentation/components/base/parseFormField.ts"
+  },
+  "registries": {
+    "@dddfe": "./r/{name}.json"
   }
 }

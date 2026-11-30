@@ -1,80 +1,40 @@
 @echo off
-setlocal EnableExtensions
-cd /d "%~dp0"
+setlocal
+cd /d "%~dp0\.."
 
-set "NODE_VER=22.14.0"
-set "NODE_DIR=%cd%\runtime\node-v%NODE_VER%-win-x64"
+set "NODE_DIR=%~dp0node"
 set "NODE_EXE=%NODE_DIR%\node.exe"
-set "NPM_CMD=%NODE_DIR%\npm.cmd"
-set "ZIP_NAME=node-v%NODE_VER%-win-x64.zip"
-set "ZIP_PATH=%cd%\runtime\%ZIP_NAME%"
-set "NODE_URL=https://nodejs.org/dist/v%NODE_VER%/%ZIP_NAME%"
+set "NODE_VER=v22.20.0"
+set "NODE_ZIP=node-%NODE_VER%-win-x64.zip"
+set "NODE_URL=https://nodejs.org/dist/%NODE_VER%/%NODE_ZIP%"
 
-where curl >nul 2>nul
+if not exist "%NODE_EXE%" (
+  echo Downloading portable Node %NODE_VER% ...
+  powershell -NoProfile -Command ^
+    "Invoke-WebRequest -Uri '%NODE_URL%' -OutFile '%~dp0%NODE_ZIP%'; Expand-Archive -Path '%~dp0%NODE_ZIP%' -DestinationPath '%~dp0'; if (Test-Path '%~dp0node-%NODE_VER%-win-x64') { if (Test-Path '%NODE_DIR%') { Remove-Item -Recurse -Force '%NODE_DIR%' }; Rename-Item '%~dp0node-%NODE_VER%-win-x64' 'node' }; Remove-Item '%~dp0%NODE_ZIP%' -Force"
+  if not exist "%NODE_EXE%" (
+    echo Failed to prepare portable Node.
+    pause
+    exit /b 1
+  )
+)
+
+set "PATH=%NODE_DIR%;%PATH%"
+"%NODE_EXE%" -e "try{require('child_process').execSync('corepack enable',{stdio:'inherit'})}catch(e){}"
+call "%NODE_DIR%\corepack.cmd" enable >nul 2>&1
+call pnpm --version >nul 2>&1
 if errorlevel 1 (
-  echo This script needs curl.exe ^(Windows 10+ includes it^).
+  call "%NODE_DIR%\corepack.cmd" prepare pnpm@9.15.9 --activate
+)
+
+echo Installing dependencies...
+call pnpm install
+if errorlevel 1 (
+  echo pnpm install failed.
   pause
   exit /b 1
 )
 
-if not exist "%NODE_EXE%" (
-  echo.
-  echo No system Node/Docker needed.
-  echo Downloading portable Node.js %NODE_VER% once...
-  mkdir runtime 2>nul
-  curl -L --fail --retry 3 -o "%ZIP_PATH%" "%NODE_URL%"
-  if errorlevel 1 (
-    echo Download failed. Check network / proxy, then retry.
-    pause
-    exit /b 1
-  )
-  tar -xf "%ZIP_PATH%" -C runtime
-  if errorlevel 1 (
-    powershell -NoProfile -Command "Expand-Archive -Force '%ZIP_PATH%' '%cd%\runtime'"
-  )
-  if not exist "%NODE_EXE%" (
-    echo Failed to unpack Node runtime.
-    pause
-    exit /b 1
-  )
-  del /f /q "%ZIP_PATH%" 2>nul
-)
-
-cd /d "%~dp0\.."
-
-if not exist ".env" (
-  copy /Y ".env.example" ".env" >nul
-)
-
-if not exist "config\workflows.json" (
-  copy /Y "config\workflows.example.json" "config\workflows.json" >nul
-)
-
-if not exist "node_modules\" (
-  echo Installing dependencies ^(first run only^)...
-  call "%NPM_CMD%" ci
-  if errorlevel 1 (
-    echo npm ci failed.
-    pause
-    exit /b 1
-  )
-)
-
-if not exist ".next\BUILD_ID" (
-  echo Building app ^(first run only^)...
-  call "%NPM_CMD%" run build
-  if errorlevel 1 (
-    echo Build failed.
-    pause
-    exit /b 1
-  )
-)
-
-echo.
-echo Starting Chat Desk at http://127.0.0.1:3847
-echo Sample mode works with empty apiKey in config\workflows.json
-echo For real LLM: use Dify Cloud, put App API Key into config\workflows.json
-echo.
-start "" "http://127.0.0.1:3847"
-call "%NPM_CMD%" run start
+echo Starting create-dddfe chat desk on http://127.0.0.1:3847
+call pnpm dev -- --host 127.0.0.1 --port 3847
 pause
