@@ -1,14 +1,10 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { Select } from "./Select";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./Select";
 
 const meta = {
   title: "Base/Select",
   component: Select,
   tags: ["autodocs"],
-  args: {
-    "aria-label": "省",
-    defaultValue: "",
-  },
 } satisfies Meta<typeof Select>;
 
 export default meta;
@@ -16,35 +12,46 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Province: Story = {
-  render: function ProvinceSelect(args) {
+  render: function ProvinceSelect() {
     return (
-      <Select {...args}>
-        <option value="">请选择</option>
-        <option value="zj">浙江</option>
-        <option value="js">江苏</option>
+      <Select defaultValue="zj">
+        <SelectTrigger aria-label="省">
+          <SelectValue placeholder="请选择" />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="zj">浙江</SelectItem>
+          <SelectItem value="js">江苏</SelectItem>
+        </SelectContent>
       </Select>
     );
   },
 };
 
 export const Invalid: Story = {
-  args: { invalid: true },
-  render: function InvalidSelect(args) {
+  render: function InvalidSelect() {
     return (
-      <Select {...args}>
-        <option value="">请选择</option>
-        <option value="hz">杭州</option>
+      <Select>
+        <SelectTrigger invalid aria-label="省">
+          <SelectValue placeholder="请选择" />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="hz">杭州</SelectItem>
+        </SelectContent>
       </Select>
     );
   },
 };
 
 export const Disabled: Story = {
-  args: { disabled: true },
-  render: function DisabledSelect(args) {
+  render: function DisabledSelect() {
     return (
-      <Select {...args}>
-        <option value="">请选择</option>
+      <Select disabled>
+        <SelectTrigger aria-label="省">
+          <SelectValue placeholder="请选择" />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="zj">浙江</SelectItem>
+        </SelectContent>
       </Select>
     );
   },

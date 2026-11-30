@@ -10,7 +10,13 @@ import {
 import { Button } from "../../components/base/Button";
 import { Form } from "../../components/base/Form";
 import { Input } from "../../components/base/Input";
-import { Select } from "../../components/base/Select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "../../components/base/Select";
 import { Text } from "../../components/base/Text";
 import { useAppDeps } from "../../AppDepsContext";
 import { chatFormSchema } from "./chatFormSchema";
@@ -178,20 +184,25 @@ export function ChatPage() {
         <label className="chat-desk__label">
           <Text as="span">Workflow</Text>
           <Select
-            value={thread.workflowId ?? ""}
+            value={thread.workflowId ?? undefined}
             disabled={loading || workflows.length === 0}
-            onChange={function changeWorkflow(event) {
-              resetThread(event.target.value || null);
+            onValueChange={function changeWorkflow(value) {
+              resetThread(value || null);
             }}
           >
-            {workflows.map(function renderWorkflowOption(workflow) {
-              return (
-                <option key={workflow.id} value={workflow.id}>
-                  {workflow.name}
-                  {!workflow.available ? " (sample)" : ""}
-                </option>
-              );
-            })}
+            <SelectTrigger aria-label="Workflow" className="chat-desk__select">
+              <SelectValue placeholder={loading ? "Loading workflows…" : "Choose a workflow"} />
+            </SelectTrigger>
+            <SelectContent>
+              {workflows.map(function renderWorkflowOption(workflow) {
+                return (
+                  <SelectItem key={workflow.id} value={workflow.id}>
+                    {workflow.name}
+                    {!workflow.available ? " (sample)" : ""}
+                  </SelectItem>
+                );
+              })}
+            </SelectContent>
           </Select>
         </label>
 

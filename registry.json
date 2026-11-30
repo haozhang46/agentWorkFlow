@@ -160,10 +160,10 @@
       "name": "select",
       "type": "registry:ui",
       "title": "Select",
-      "description": "Native select with an invalid state.",
-      "dependencies": ["react"],
+      "description": "Radix select with shadcn-style trigger, portal menu, and invalid state.",
+      "dependencies": ["@radix-ui/react-select", "lucide-react", "react"],
       "categories": ["form"],
-      "docs": "Use instead of <select> outside components/base. Props: invalid, className, children (options), and native select attrs. Import from src/presentation/components/base/Select or the base barrel.",
+      "docs": "Use instead of <select> outside components/base. Compose Select + SelectTrigger + SelectValue + SelectContent + SelectItem. Root props: value, defaultValue, onValueChange, disabled, name. Trigger props: invalid, className, aria-label. Import from src/presentation/components/base/Select or the base barrel.",
       "files": [
         {
           "path": "src/presentation/components/base/Select.tsx",

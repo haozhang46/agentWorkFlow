@@ -1,5 +1,11 @@
 import type { Option } from "../../../../domain/order";
-import { Select } from "../../../components/base";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "../../../components/base";
 import { PROVINCES } from "../constants";
 
 type Props = {
@@ -16,24 +22,47 @@ export function AddressSection({ province, city, cityOptions, onProvince, onCity
       <legend>地址</legend>
       <label>
         省
-        <Select value={province} onChange={(e) => onProvince(e.target.value)}>
-          <option value="">请选择</option>
-          {PROVINCES.map((p) => (
-            <option key={p.value} value={p.value}>
-              {p.label}
-            </option>
-          ))}
+        <Select
+          value={province || undefined}
+          onValueChange={function changeProvince(value) {
+            onProvince(value);
+          }}
+        >
+          <SelectTrigger aria-label="省">
+            <SelectValue placeholder="请选择" />
+          </SelectTrigger>
+          <SelectContent>
+            {PROVINCES.map(function renderProvince(p) {
+              return (
+                <SelectItem key={p.value} value={p.value}>
+                  {p.label}
+                </SelectItem>
+              );
+            })}
+          </SelectContent>
         </Select>
       </label>
       <label>
         市
-        <Select value={city} onChange={(e) => onCity(e.target.value)} disabled={!province}>
-          <option value="">请选择</option>
-          {cityOptions.map((c) => (
-            <option key={c.value} value={c.value}>
-              {c.label}
-            </option>
-          ))}
+        <Select
+          value={city || undefined}
+          onValueChange={function changeCity(value) {
+            onCity(value);
+          }}
+          disabled={!province}
+        >
+          <SelectTrigger aria-label="市" disabled={!province}>
+            <SelectValue placeholder="请选择" />
+          </SelectTrigger>
+          <SelectContent>
+            {cityOptions.map(function renderCity(c) {
+              return (
+                <SelectItem key={c.value} value={c.value}>
+                  {c.label}
+                </SelectItem>
+              );
+            })}
+          </SelectContent>
         </Select>
       </label>
     </fieldset>

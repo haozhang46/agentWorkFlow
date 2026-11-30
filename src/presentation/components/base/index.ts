@@ -6,7 +6,25 @@ export { Form } from "./Form";
 export type { FormApi } from "./Form";
 export { Input } from "./Input";
 export type { InputAsInput, InputAsTextarea, InputProps, InputType } from "./Input";
-export { Select } from "./Select";
-export type { SelectProps } from "./Select";
+export {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectSeparator,
+  SelectTrigger,
+  SelectValue,
+} from "./Select";
+export type {
+  SelectContentProps,
+  SelectGroupProps,
+  SelectItemProps,
+  SelectLabelProps,
+  SelectProps,
+  SelectSeparatorProps,
+  SelectTriggerProps,
+  SelectValueProps,
+} from "./Select";
 export { Text } from "./Text";
 export type { TextProps, TextTag, TextTone } from "./Text";

@@ -48,6 +48,10 @@
   gap: 0.4rem;
 }
 
+.chat-desk__select {
+  width: 100%;
+}
+
 .chat-desk__card {
   border-radius: 1rem;
   padding: 0.85rem 1rem;

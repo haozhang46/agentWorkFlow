@@ -417,7 +417,7 @@ const BASE_SCENARIOS = {
   },
   Select: {
     elements: [{ name: "select" }],
-    packages: [],
+    packages: ["@radix-ui/react-select"],
   },
   Button: {
     elements: [{ name: "button" }],

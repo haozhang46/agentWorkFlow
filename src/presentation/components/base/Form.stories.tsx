@@ -4,7 +4,7 @@ import { z } from "zod";
 import { Button } from "./Button";
 import { Form } from "./Form";
 import { Input } from "./Input";
-import { Select } from "./Select";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./Select";
 import { Text } from "./Text";
 
 const demoSchema = z.object({
@@ -57,15 +57,18 @@ export const Fields: Story = {
                 省
                 <Select
                   name="province"
-                  value={form.values.province}
-                  aria-label="省"
-                  onChange={function changeProvince(event) {
-                    form.commit("province", event.target.value);
+                  value={form.values.province || undefined}
+                  onValueChange={function changeProvince(value) {
+                    form.commit("province", value);
                   }}
                 >
-                  <option value="">请选择</option>
-                  <option value="zj">浙江</option>
-                  <option value="js">江苏</option>
+                  <SelectTrigger aria-label="省">
+                    <SelectValue placeholder="请选择" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="zj">浙江</SelectItem>
+                    <SelectItem value="js">江苏</SelectItem>
+                  </SelectContent>
                 </Select>
               </label>
               <Button type="submit">保存</Button>
