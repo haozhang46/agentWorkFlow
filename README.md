@@ -35,3 +35,7 @@ docker compose up -d --build
 ## Windows without Docker Desktop
 
 Use Dify Cloud in the browser, or `portable-windows/start.bat` if you add the portable helper from docs (downloads a local Node zip; no system install).
+
+## Split Dify on small VPS
+
+See [`deploy/dify-split/README.md`](./deploy/dify-split/README.md): Postgres/Redis on one host, Dify API/worker/web on another (for ~2G boxes after stopping other containers).
