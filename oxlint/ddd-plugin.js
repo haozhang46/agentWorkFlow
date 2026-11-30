@@ -423,6 +423,22 @@ const BASE_SCENARIOS = {
     elements: [{ name: "button" }],
     packages: [],
   },
+  Avatar: {
+    elements: [],
+    packages: ["@radix-ui/react-avatar"],
+  },
+  ScrollArea: {
+    elements: [],
+    packages: ["@radix-ui/react-scroll-area"],
+  },
+  Separator: {
+    elements: [{ name: "hr" }],
+    packages: ["@radix-ui/react-separator"],
+  },
+  Badge: {
+    elements: [],
+    packages: [],
+  },
 };
 
 const discoveredBaseComponents = new Map();

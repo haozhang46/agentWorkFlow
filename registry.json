@@ -5,6 +5,46 @@
   "items": [
     {
       "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+      "name": "avatar",
+      "type": "registry:ui",
+      "title": "Avatar",
+      "description": "Radix avatar with image and fallback (shadcn-style).",
+      "dependencies": ["@radix-ui/react-avatar", "react"],
+      "categories": ["display"],
+      "docs": "Compose Avatar + AvatarImage + AvatarFallback. Import from src/presentation/components/base/Avatar or the base barrel.",
+      "files": [
+        {
+          "path": "src/presentation/components/base/Avatar.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "src/presentation/components/base/joinClass.ts",
+          "type": "registry:lib"
+        }
+      ]
+    },
+    {
+      "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+      "name": "badge",
+      "type": "registry:ui",
+      "title": "Badge",
+      "description": "Inline status chip with default, secondary, and outline variants.",
+      "dependencies": ["react"],
+      "categories": ["display"],
+      "docs": "Props: variant (default | secondary | outline), className, children. Import from src/presentation/components/base/Badge or the base barrel.",
+      "files": [
+        {
+          "path": "src/presentation/components/base/Badge.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "src/presentation/components/base/joinClass.ts",
+          "type": "registry:lib"
+        }
+      ]
+    },
+    {
+      "$schema": "https://ui.shadcn.com/schema/registry-item.json",
       "name": "button",
       "type": "registry:ui",
       "title": "Button",
@@ -141,6 +181,26 @@
     },
     {
       "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+      "name": "scroll-area",
+      "type": "registry:ui",
+      "title": "ScrollArea",
+      "description": "Radix scroll area with a thin scrollbar (shadcn-style).",
+      "dependencies": ["@radix-ui/react-scroll-area", "react"],
+      "categories": ["layout"],
+      "docs": "Use ScrollArea for overflow panels. Optional ScrollBar for a second axis. Import from src/presentation/components/base/ScrollArea or the base barrel.",
+      "files": [
+        {
+          "path": "src/presentation/components/base/ScrollArea.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "src/presentation/components/base/joinClass.ts",
+          "type": "registry:lib"
+        }
+      ]
+    },
+    {
+      "$schema": "https://ui.shadcn.com/schema/registry-item.json",
       "name": "section-error-boundary",
       "type": "registry:ui",
       "title": "SectionErrorBoundary",
@@ -167,6 +227,26 @@
       "files": [
         {
           "path": "src/presentation/components/base/Select.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "src/presentation/components/base/joinClass.ts",
+          "type": "registry:lib"
+        }
+      ]
+    },
+    {
+      "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+      "name": "separator",
+      "type": "registry:ui",
+      "title": "Separator",
+      "description": "Radix separator for horizontal or vertical rules (shadcn-style).",
+      "dependencies": ["@radix-ui/react-separator", "react"],
+      "categories": ["layout"],
+      "docs": "Props: orientation (horizontal | vertical), decorative, className. Import from src/presentation/components/base/Separator or the base barrel.",
+      "files": [
+        {
+          "path": "src/presentation/components/base/Separator.tsx",
           "type": "registry:ui"
         },
         {

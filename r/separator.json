@@ -1,0 +1,20 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "separator",
+  "type": "registry:ui",
+  "title": "Separator",
+  "description": "Radix separator for horizontal or vertical rules (shadcn-style).",
+  "dependencies": ["@radix-ui/react-separator", "react"],
+  "categories": ["layout"],
+  "docs": "Props: orientation (horizontal | vertical), decorative, className. Import from src/presentation/components/base/Separator or the base barrel.",
+  "files": [
+    {
+      "path": "src/presentation/components/base/Separator.tsx",
+      "type": "registry:ui"
+    },
+    {
+      "path": "src/presentation/components/base/joinClass.ts",
+      "type": "registry:lib"
+    }
+  ]
+}

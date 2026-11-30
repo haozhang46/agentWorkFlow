@@ -237,3 +237,109 @@ textarea.input {
   gap: 0.25rem;
   font-size: 0.95rem;
 }
+
+.avatar {
+  position: relative;
+  display: flex;
+  width: 2rem;
+  height: 2rem;
+  flex: none;
+  overflow: hidden;
+  border-radius: 999px;
+}
+
+.avatar__image {
+  aspect-ratio: 1;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.avatar__fallback {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+  background: #e2e8f0;
+  color: #0f172a;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.scroll-area {
+  position: relative;
+  overflow: hidden;
+}
+
+.scroll-area--demo {
+  height: 8rem;
+  width: 14rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.375rem;
+}
+
+.scroll-area__viewport {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+}
+
+.scroll-area__bar {
+  display: flex;
+  touch-action: none;
+  user-select: none;
+  width: 0.625rem;
+  padding: 1px;
+  transition: background 0.15s ease;
+}
+
+.scroll-area__bar--horizontal {
+  width: auto;
+  height: 0.625rem;
+  flex-direction: column;
+}
+
+.scroll-area__thumb {
+  position: relative;
+  flex: 1;
+  border-radius: 999px;
+  background: #cbd5e1;
+}
+
+.separator {
+  flex: none;
+  width: 100%;
+  height: 1px;
+  background: #e2e8f0;
+}
+
+.separator--vertical {
+  width: 1px;
+  height: 100%;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  padding: 0.15rem 0.55rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.2;
+  background: #0f172a;
+  color: #fff;
+}
+
+.badge--secondary {
+  background: #f1f5f9;
+  color: #0f172a;
+}
+
+.badge--outline {
+  background: transparent;
+  color: #0f172a;
+  border-color: #cbd5e1;
+}

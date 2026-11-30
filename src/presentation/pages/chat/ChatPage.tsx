@@ -7,9 +7,12 @@ import {
   type ChatThread,
   type WorkflowSummary,
 } from "../../../domain/chat";
+import { Avatar, AvatarFallback } from "../../components/base/Avatar";
+import { Badge } from "../../components/base/Badge";
 import { Button } from "../../components/base/Button";
 import { Form } from "../../components/base/Form";
 import { Input } from "../../components/base/Input";
+import { ScrollArea } from "../../components/base/ScrollArea";
 import {
   Select,
   SelectContent,
@@ -17,6 +20,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "../../components/base/Select";
+import { Separator } from "../../components/base/Separator";
 import { Text } from "../../components/base/Text";
 import { useAppDeps } from "../../AppDepsContext";
 import { chatFormSchema } from "./chatFormSchema";
@@ -207,11 +211,16 @@ export function ChatPage() {
         </label>
 
         {selected ? (
-          <div className="chat-desk__card">
-            <Text as="p">
-              {selected.mode} · {selected.available ? "live" : "sample"}
+          <div className="chat-desk__meta">
+            <div className="chat-desk__badges">
+              <Badge variant="secondary">{selected.mode}</Badge>
+              <Badge variant={selected.available ? "default" : "outline"}>
+                {selected.available ? "live" : "sample"}
+              </Badge>
+            </div>
+            <Text as="p" className="chat-desk__lead">
+              {selected.description}
             </Text>
-            <Text as="p">{selected.description}</Text>
           </div>
         ) : null}
 
@@ -241,11 +250,13 @@ export function ChatPage() {
         ) : null}
       </aside>
 
+      <Separator orientation="vertical" className="chat-desk__rail" />
+
       <section className="chat-desk__main">
         <header className="chat-desk__header">
           <div>
             <Text as="h2">{selected?.name ?? "No workflow"}</Text>
-            <Text as="p">
+            <Text as="p" className="chat-desk__lead">
               {thread.activeNode
                 ? `Running: ${thread.activeNode}`
                 : selected?.available
@@ -253,24 +264,31 @@ export function ChatPage() {
                   : "Sample data mode"}
             </Text>
           </div>
+          {streaming ? <Badge>streaming</Badge> : null}
         </header>
 
-        <div className="chat-desk__messages">
-          {thread.messages.length === 0 ? (
-            <EmptyState
-              workflowName={selected?.name}
-              disabled={!thread.workflowId || streaming}
-              onSuggestion={function sendSuggestion(prompt) {
-                void onSend(prompt);
-              }}
-            />
-          ) : (
-            thread.messages.map(function renderMessage(message) {
-              return <MessageBubble key={message.id} message={message} />;
-            })
-          )}
-          <div ref={bottomRef} />
-        </div>
+        <Separator />
+
+        <ScrollArea className="chat-desk__messages">
+          <div className="chat-desk__messages-inner">
+            {thread.messages.length === 0 ? (
+              <EmptyState
+                workflowName={selected?.name}
+                disabled={!thread.workflowId || streaming}
+                onSuggestion={function sendSuggestion(prompt) {
+                  void onSend(prompt);
+                }}
+              />
+            ) : (
+              thread.messages.map(function renderMessage(message) {
+                return <MessageBubble key={message.id} message={message} />;
+              })
+            )}
+            <div ref={bottomRef} />
+          </div>
+        </ScrollArea>
+
+        <Separator />
 
         <Form
           className="chat-desk__composer"
@@ -308,7 +326,9 @@ export function ChatPage() {
                   }}
                 />
                 <div className="chat-desk__composer-actions">
-                  <Text as="span">Enter to send · Shift+Enter for newline</Text>
+                  <Text as="span" tone="muted">
+                    Enter to send · Shift+Enter for newline
+                  </Text>
                   {streaming ? (
                     <Button
                       type="button"
@@ -357,7 +377,7 @@ function EmptyState({
   return (
     <div className="chat-desk__empty">
       <Text as="h2">{workflowName ? `Chat with ${workflowName}` : "Choose a workflow"}</Text>
-      <Text as="p">
+      <Text as="p" className="chat-desk__lead">
         Messages stream through the Dify port. Domain rules stay out of the UI via create-dddfe
         layers.
       </Text>
@@ -385,9 +405,15 @@ function MessageBubble({ message }: { message: ChatMessage }) {
   const isUser = message.role === "user";
   return (
     <div className={isUser ? "chat-bubble chat-bubble--user" : "chat-bubble"}>
-      {!isUser ? <div className="chat-bubble__avatar">AI</div> : null}
+      {!isUser ? (
+        <Avatar>
+          <AvatarFallback>AI</AvatarFallback>
+        </Avatar>
+      ) : null}
       <div className={isUser ? "chat-bubble__body chat-bubble__body--user" : "chat-bubble__body"}>
-        <pre className="chat-bubble__content">{message.content || "Thinking…"}</pre>
+        <Text as="p" className="chat-bubble__content">
+          {message.content || "Thinking…"}
+        </Text>
       </div>
     </div>
   );

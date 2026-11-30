@@ -1,0 +1,20 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "badge",
+  "type": "registry:ui",
+  "title": "Badge",
+  "description": "Inline status chip with default, secondary, and outline variants.",
+  "dependencies": ["react"],
+  "categories": ["display"],
+  "docs": "Props: variant (default | secondary | outline), className, children. Import from src/presentation/components/base/Badge or the base barrel.",
+  "files": [
+    {
+      "path": "src/presentation/components/base/Badge.tsx",
+      "type": "registry:ui"
+    },
+    {
+      "path": "src/presentation/components/base/joinClass.ts",
+      "type": "registry:lib"
+    }
+  ]
+}

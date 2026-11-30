@@ -1,0 +1,20 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "scroll-area",
+  "type": "registry:ui",
+  "title": "ScrollArea",
+  "description": "Radix scroll area with a thin scrollbar (shadcn-style).",
+  "dependencies": ["@radix-ui/react-scroll-area", "react"],
+  "categories": ["layout"],
+  "docs": "Use ScrollArea for overflow panels. Optional ScrollBar for a second axis. Import from src/presentation/components/base/ScrollArea or the base barrel.",
+  "files": [
+    {
+      "path": "src/presentation/components/base/ScrollArea.tsx",
+      "type": "registry:ui"
+    },
+    {
+      "path": "src/presentation/components/base/joinClass.ts",
+      "type": "registry:lib"
+    }
+  ]
+}

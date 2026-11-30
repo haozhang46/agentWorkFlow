@@ -1,0 +1,20 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "avatar",
+  "type": "registry:ui",
+  "title": "Avatar",
+  "description": "Radix avatar with image and fallback (shadcn-style).",
+  "dependencies": ["@radix-ui/react-avatar", "react"],
+  "categories": ["display"],
+  "docs": "Compose Avatar + AvatarImage + AvatarFallback. Import from src/presentation/components/base/Avatar or the base barrel.",
+  "files": [
+    {
+      "path": "src/presentation/components/base/Avatar.tsx",
+      "type": "registry:ui"
+    },
+    {
+      "path": "src/presentation/components/base/joinClass.ts",
+      "type": "registry:lib"
+    }
+  ]
+}
