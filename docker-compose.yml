@@ -6,6 +6,7 @@ services:
     ports:
       - "${CHAT_PORT:-3847}:3847"
     environment:
+      # From inside the chat container, reach Dify nginx on the Windows host.
       DIFY_API_BASE_URL: ${DIFY_API_BASE_URL:-http://host.docker.internal/v1}
       DIFY_CONSOLE_URL: ${DIFY_CONSOLE_URL:-http://127.0.0.1}
       DIFY_WORKFLOWS_JSON: ${DIFY_WORKFLOWS_JSON:-}
@@ -15,6 +16,3 @@ services:
     volumes:
       - ./config/workflows.json:/app/config/workflows.json:ro
     restart: unless-stopped
-
-  # Official Dify stack lives under ./docker/dify after `npm run dify:setup`.
-  # Start it with: npm run dify:up

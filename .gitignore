@@ -37,6 +37,9 @@ yarn-error.log*
 # Official Dify checkout (created by npm run dify:setup)
 /docker/dify/
 
+# Portable Windows runtime (downloaded by start.bat)
+/portable-windows/runtime/
+
 # vercel
 .vercel
 
