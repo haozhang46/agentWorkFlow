@@ -10,12 +10,16 @@
 ## 1. 你要的闭环（一句话）
 
 ```text
-提 Story → 拆成 Task → Task 进入「可开工」状态
-  → 编排层派给某个 AI Agent → Agent 开 PR / 交产物
-  → 编排层根据结果改 Task 状态 → Story 进度滚动 → 下一个 Task
+提 Story → 拆成 Task
+  → 【分析】出 Preflight（改表？迁移？架构？依赖？性能？…）
+  → 闸门通过 → Task「可实现」
+  → 实现 Agent 按 Preflight 契约写代码 / 开 PR
+  → 回写 Task 状态 → 下一个 Task
 ```
 
-**不要**再造一套 Jira。看板用 Linear；你们只造：**状态机 + 队列 + Agent Adapter**。
+中间**不能**只有「状态一变就 gen code」。后端尤其要把「要不要动库 / 动依赖 / 动热点路径」从实现里拆出来，先结构化判定，再允许写代码。
+
+**不要**再造一套 Jira。看板用 Linear；你们只造：**状态机 + 队列 + Agent Adapter + Preflight 契约**。
 
 ---
 
@@ -59,11 +63,13 @@
 | 组件 | 负责 | 不负责 |
 |------|------|--------|
 | **Linear** | Story/Task、状态、Cycle、人可见进度、评论 | 怎么调模型、怎么跑测试 |
-| **Orchestrator** | 听状态变化、入队、选 Adapter、超时/重试、回写 Linear、记 run 日志 | 具体写业务代码 |
+| **Orchestrator** | 听状态变化、入队、选 Adapter、**Preflight 闸门与冻结**、超时/重试、回写 Linear、记 run 日志 | 具体写业务代码 |
+| **Analyze Agent** | 只读仓库，产出 Preflight（改表/迁移/架构/依赖/性能等） | 改业务代码、开实现 PR |
+| **Implement Agent** | 按冻结 Preflight 改代码/迁移/测试并开 PR | 擅自扩大范围或跳过契约 |
 | **Agent Adapter** | 把「标准化 Job」翻译成该 Agent 的 API/CLI；上报进度与产物 URL | 看板规则、全局排队策略 |
-| **Repo + CI** | 代码、PR、`pnpm verify` 等质量门 | 业务优先级 |
+| **Repo + CI** | 代码、PR、架构/迁移/依赖执法、`verify` 等质量门 | 业务优先级 |
 
-本仓库已有的 SOP（`AGENT.md`、`poteto-mode`、`pnpm verify`）挂在 **Agent 侧 / 仓库侧**，不塞进 Linear。
+仓库 SOP（`AGENT.md`、playbook、ArchUnit / `pnpm verify` 等）挂在 **Agent 侧 / 仓库侧**；**工程决策结论**挂在 Preflight，不塞进 Linear 自定义字段地狱（报告可贴评论 + 编排侧存快照）。
 
 ---
 
@@ -81,49 +87,266 @@
 | `agent` | 选用哪个 Adapter | `cursor` / `claude-code` / `custom` |
 | `repo` | 目标仓库 | `org/agentWorkFlow` |
 | `base_branch` | 基线分支 | `main` |
-| `job_kind` | 任务类型 | `implement` / `fix` / `plan-only` |
+| `job_kind` | 任务类型 | `analyze` / `implement` / `fix` / `plan-only` |
+| `stack` | 技术栈画像（决定用哪套 Preflight 清单） | `jvm-backend` / `node-fe` / `…` |
 | `run_id` | 最近一次工厂 run（回写） | `run_01H…` |
+| `preflight_ref` | 分析产物链接或评论 id | Linear comment / artifact URL |
 
 ### 4.2 推荐状态机（Task）
 
-名字可按团队改；**语义不要改乱**。
+名字可按团队改；**语义不要改乱**。中间必须有 **分析 → 闸门 → 实现**，不能从 Backlog 直接跳到写代码。
 
 ```text
 Backlog
-  → Ready for Agent      ← 人（或拆单 Agent）点「可开工」；编排只盯这个迁移
-  → Agent Running        ← Orchestrator 已派单；防重复触发
-  → In Review            ← 已有 PR；等人 / CI
+  → Needs Analysis       ← 人/拆单完成后进入；编排派「分析 Agent」
+  → Analysis Review      ← Preflight 已贴出；等人或自动闸门
+  → Ready for Agent      ← 闸门通过；才允许派「实现 Agent」
+  → Agent Running        ← Orchestrator 已派实现单；防重复触发
+  → In Review            ← 已有 PR；等人 / CI（含架构/迁移检查）
   → Done                 ← PR 合入或验收通过
-  → Agent Failed         ← 可重试：退回 Ready for Agent 或人工接管
-  → Blocked              ← 缺信息；Agent 在评论里提问后停住
+  → Agent Failed         ← 可重试：退回 Needs Analysis 或 Ready for Agent
+  → Blocked              ← 缺信息；分析/实现 Agent 提问后停住
 ```
 
 **Story 状态**可更粗：`In Progress`（有子 Task 在跑）→ `Done`（子 Task 全 Done）。可用 Linear 父级滚动或 Orchestrator 在子 Task 完成时刷新父 Issue。
 
-### 4.3 谁触发「开工」
+### 4.3 谁触发哪一步
 
-推荐 **人把 Task 拖到 `Ready for Agent`**（或 triage 规则自动拖），而不是「一创建就写代码」——避免半成品 Story 直接烧 token。
+| 迁移 | 谁触发 | 跑谁 |
+|------|--------|------|
+| → `Needs Analysis` | 人拖、或拆单 Agent 建完 Task | **Analyze** Adapter（只读仓库 + 写评论，不改业务代码） |
+| → `Ready for Agent` | 人点批准，或 Orchestrator 见 Preflight 全绿自动过闸 | — |
+| → `Agent Running` | 进入 `Ready for Agent` 的 webhook | **Implement** Adapter（按 Preflight 契约改代码） |
 
 可选加强：
 
-- 仅当 Label 含 `ai-ok` 才派单；
-- 仅当描述里有 `## Acceptance` 段落才派单；
-- `job_kind=plan-only` 时只评论方案，不改代码。
+- 仅当描述里有 `## Acceptance` 才允许进 `Needs Analysis`；
+- Label `ai-ok` / `perf-sensitive` / `schema-touch` 影响闸门松紧；
+- `job_kind=plan-only` 停在 `Analysis Review`，不开实现。
 
 ---
 
-## 5. Orchestrator：最小该有什么
+## 5. 中间层：开工前分析（后端怎么判断那些事）
+
+### 5.1 为什么中间会「太简单」
+
+若流水线是 `Ready → 直接 gen code`，模型会在同一轮里拍脑袋决定：
+
+- 要不要改表、要不要 migration；
+- 能不能加新 jar；
+- 是否踩分层 / 模块边界；
+- 是否打到 JVM 热点。
+
+这些决定**必须先产出可审查的结构化结论**，再授权写代码。做法是拆成两个 Job：
+
+| Job | 输入 | 输出 | 允许改 git？ |
+|-----|------|------|--------------|
+| **analyze** | Story/Task + 仓库只读 | **Preflight Report**（贴 Linear） | 否（或只允许开「分析注释」空 PR，默认否） |
+| **implement** | Task + **已批准的 Preflight** | 代码 + 迁移 + 测试 + PR | 是，且不得超出 Preflight 声明范围 |
+
+编排规则：**没有 `preflight.status=approved`，禁止 `implement`。**
+
+### 5.2 Preflight Report（契约格式）
+
+分析 Agent **必须**在 Linear 评论贴一份机器可解析块（YAML/JSON 均可）。实现 Agent 与闸门只认这份契约，不认闲聊。
+
+```yaml
+preflight_version: 1
+task_id: TASK-123
+stack: jvm-backend
+summary: "一句话：改什么、为什么"
+
+schema:
+  change: none | additive | breaking   # 是否需要改表/索引/约束
+  rationale: "对照验收标准与现有实体/表的结论"
+  tables: []                            # 涉及表
+  proposed_ddl_sketch: []             # 仅草图，真正 DDL 在 migration 里
+
+migration:
+  needed: false
+  kinds: []                             # ddl | dml | backfill | expand_contract
+  tool: flyway | liquibase | other | none
+  rollback: none | script | expand_contract
+  notes: ""
+
+architecture:
+  ok: true | false | unknown
+  modules_touched: []                 # 如 order-api, order-domain, order-infra
+  layer_plan: []                      # 例：domain 加规则 / infra 加 repo / api 加 DTO
+  violations_risk: []                 # 可能越层、循环依赖、跨 BC 直连等
+  enforcers: []                       # ArchUnit / Checkstyle / 模块插件 等仓库已有工具
+
+dependencies:
+  new_libs: []                        # 默认必须为空；非空则硬闸门
+  rationale: ""
+  bom_aligned: true | false | n/a
+
+jvm_perf:
+  risk: low | medium | high
+  hot_path: false
+  concerns: []                        # 例：N+1、大对象、同步阻塞、无界队列、全表扫
+  required_checks: []                 # 例：JMH、现有压测、看 metrics 看板
+
+api_compat:
+  change: none | additive | breaking
+  notes: ""
+
+observability:
+  logs_metrics_traces: []             # 要不要新指标/日志字段
+
+tests:
+  unit: []
+  integration: []
+  migration_test: false
+
+open_questions: []                    # 非空 → 状态 Blocked，禁止过闸
+gate:
+  auto_approvable: true | false
+  hard_blocks: []                     # 例：breaking schema、new_libs、perf high
+```
+
+字段可以按团队裁剪，但 **schema / migration / architecture / dependencies / jvm_perf / open_questions / gate** 建议后端 Task 必填。
+
+### 5.3 每一项「怎么判断」（方法，不是感觉）
+
+原则：**对照验收标准 → 搜现有模型/表/模块 → 写结论与证据路径**。分析 Agent 被要求在 `rationale` 里写「看了哪些文件/表」，禁止无证据断言。
+
+#### A. 是否需要改表（`schema.change`）
+
+| 信号 | 倾向 |
+|------|------|
+| 新持久化字段、新实体、新唯一约束、新查询维度要落库 | `additive` 或 `breaking` |
+| 仅改 API 拼装、缓存、只读投影且已有列够用 | `none` |
+| 改已有列语义、删列、改类型、改不可空 | `breaking` |
+
+做法：
+
+1. 从 Acceptance 抽出「要记住的状态」列表；
+2. 在仓库定位实体 / `*.sql` / Flyway·Liquibase / JOOQ·MyBatis 映射；
+3. 做差集：缺列/缺表/缺索引 → 需要 schema；
+4. 若只是计算字段或不落库 → `none`，并写明为何不落库。
+
+**硬闸门**：`breaking` 必须人批；`additive` 可按团队策略自动过或人批。
+
+#### B. 是否需要 DB 同步 script（`migration`）
+
+规则很硬：
+
+```text
+schema.change != none  ⇒  migration.needed == true
+migration.needed == true  ⇒  实现 PR 必须包含仓库约定目录下的脚本
+                            （如 db/migration/Vxxx__….sql），禁止只改实体不改脚本
+```
+
+还要区分：
+
+| 种类 | 何时 |
+|------|------|
+| `ddl` | 建表/加列/加索引 |
+| `dml` / `backfill` | 改已有数据含义、回填默认值 |
+| `expand_contract` | 大表/高风险变更：先扩列双写，再切读，再收缩 |
+
+分析阶段只定 **需要哪种 + 用何工具 + 回滚策略**；真正写脚本是 **implement** 的事，但 Preflight 已把它列为必交付物。CI 可加检查：实体变更 diff 时 migration 目录必须有同 PR 文件。
+
+#### C. 是否符合架构规范（`architecture`）
+
+不要靠实现 Agent「自觉」。分三层：
+
+1. **分析时**：点名会动的 module / layer（DDD、六边形、Maven/Gradle module 皆可），列出禁止事项（如 api 不直连 dao、domain 不依赖 Spring）。
+2. **实现时**：只准改 `modules_touched` 声明范围；超范围 → 实现 Agent 先回分析或 `Blocked`。
+3. **PR/CI**：跑仓库已有执法器（ArchUnit、模块边界插件、本仓库类比 `oxlint ddd/*` / `pnpm verify`）。**CI 红则不能 Done。**
+
+`architecture.ok=false` 或 `violations_risk` 含「必破边界才能做」→ **硬闸门**，先改方案或升人工设计，不要让 Agent 硬写。
+
+#### D. 是否需要新 jar 包（`dependencies`）
+
+默认策略：**不准加依赖**。
+
+| 情况 | 动作 |
+|------|------|
+| 现有 BOM / 已有库能完成 | `new_libs: []` |
+| 认为必须新库 | 写入坐标+版本+理由+许可证；`gate.auto_approvable=false` |
+| 与 BOM 不对齐 / 未知来源 | 硬拦截 |
+
+实现 Agent 若在 PR 里改 `pom.xml` / `build.gradle*` 引入 Preflight 未批准的坐标 → Orchestrator/CI 视为失败（可用 diff 白名单脚本）。
+
+#### E. JVM 性能（`jvm_perf`）
+
+分析时问三句：
+
+1. 是否在已知热点路径（下单、支付回调、大批量任务、高频查询）？
+2. 是否引入明显复杂度风险（全表扫、N+1、同步远程调用在请求线程、无界队列/缓存、大对象序列化）？
+3. 仓库是否已有压测/JMH/性能基线可跑？
+
+| risk | 含义 | 闸门 |
+|------|------|------|
+| `low` | 边角 CRUD、无新查询模式 | 可自动过；实现仍按规范写 |
+| `medium` | 有新查询/批处理但不在核心热点 | 要求 `required_checks`（如 explain、集成测试数据量） |
+| `high` | 热点或明显风险 | **硬闸门**；人批 + 实现后必须留指标或压测证据 |
+
+Label `perf-sensitive` 或路径命中配置的「热点包名」时，把默认 risk 下限抬到 `medium`。
+
+#### F. 其它建议一并判断（同报告）
+
+- **API 兼容**：对外契约是否 breaking；
+- **可观测性**：新失败模式要不要 metrics/log；
+- **测试清单**：单测 / 集成 / migration 测试是否要写——实现 Agent 的 Definition of Done。
+
+### 5.4 闸门（Orchestrator 逻辑）
+
+```text
+收到 analyze 完成事件
+  → 解析 Preflight
+  → 若 open_questions 非空        → Blocked（等人回评论后再 Needs Analysis）
+  → 若 gate.hard_blocks 非空
+       或 auto_approvable=false   → Analysis Review（等人点批准）
+  → 否则                         → 自动 Ready for Agent
+```
+
+人在 Linear 点「Approve preflight」（或加 label `preflight-approved`）→ Orchestrator 写入 `preflight.status=approved` 快照（防事后篡改评论）→ 才派 implement。
+
+### 5.5 实现 Agent 如何「遵守」中间结论
+
+发给 Implement Adapter 的 Job 必须带上 **冻结的 Preflight 快照**。提示词/SOP 约束：
+
+1. 先读 Preflight，再改代码；
+2. `schema.change!=none` 时同一 PR 必须含 migration；
+3. 禁止新增未批准依赖；
+4. 不超出 `modules_touched`；
+5. `jvm_perf.required_checks` 必须在 PR 描述或测试里落地；
+6. 若发现 Preflight 错了 → **停**，回 `Needs Analysis` 或 `Blocked`，禁止边写边改契约。
+
+仓库侧用执法器托底（测试、ArchUnit、migration 检查、依赖 diff），避免「只靠提示词」。
+
+### 5.6 和本仓库（前端 DDD 模板）的类比
+
+本仓库若跑工厂，对应关系是：
+
+| 后端 Preflight | 本仓库类比 |
+|----------------|------------|
+| schema / migration | 通常 `none`（无 DB）；若以后有 BFF 持久化再启用 |
+| architecture | 点名 Domain/Application/Infrastructure/Presentation + `oxlint ddd/*` |
+| new jar | 新 npm 依赖；默认禁止，同等硬闸门 |
+| jvm_perf | bundle / 运行时性能；`verify:bundle` 等 |
+| 实现后验证 | `pnpm verify` |
+
+**后端业务仓**应有自己的 `AGENT.md` + playbook（Feature 里强制 Preflight 字段）+ CI 执法；本文不绑死某一家 Agent，只定契约。
+
+---
+
+## 6. Orchestrator：最小该有什么
 
 不必上巨型平台。一个小服务（Node / Python 均可）即可。
 
-### 5.1 输入
+### 6.1 输入
 
 Linear **Issue status changed** webhook（或轮询 API，webhook 优先）：
 
-- 过滤：`to_state == Ready for Agent`
+- `Needs Analysis` → 派 `job_kind=analyze`
+- `Ready for Agent` → 校验 **已批准 Preflight 快照** 存在 → 派 `job_kind=implement`
 - 校验：是 Task（有 parent Story）、必填字段齐全、未在跑
 
-### 5.2 标准化 Job（所有 Adapter 共用）
+### 6.2 标准化 Job（所有 Adapter 共用）
 
 ```json
 {
@@ -133,37 +356,42 @@ Linear **Issue status changed** webhook（或轮询 API，webhook 优先）：
   "story_id": "STOR-9",
   "title": "…",
   "description": "…（含验收标准）",
-  "repo": "org/agentWorkFlow",
+  "repo": "org/order-service",
   "base_branch": "main",
   "agent": "claude-code",
-  "job_kind": "implement",
+  "stack": "jvm-backend",
+  "job_kind": "analyze",
+  "preflight": null,
   "callback_url": "https://orchestrator.example/runs/run_01HX…/events"
 }
 ```
 
+`implement` 时同一结构，但 `job_kind=implement` 且 `preflight` 为 **编排侧冻结的报告对象**（不是让 Agent 再去刮评论）。
+
 **原则**：Linear 的细节在编排层消化完；Adapter 只看见 Job。
 
-### 5.3 输出事件（Adapter → Orchestrator）
+### 6.3 输出事件（Adapter → Orchestrator）
 
 | 事件 | 编排动作 |
 |------|----------|
-| `started` | Task → `Agent Running`；评论「已派给 X」 |
+| `started` | analyze → 保持/标 Running 分析中；implement → `Agent Running` |
+| `preflight_submitted` | 解析报告 → `Analysis Review` 或自动 `Ready for Agent` |
 | `needs_input` | Task → `Blocked`；把问题贴到 Linear 评论 |
 | `pr_opened` | 评论 PR 链接；Task → `In Review` |
 | `succeeded` | 若策略是「有 PR 即成功」→ `In Review`；若「合并才算」则等 Git webhook |
 | `failed` | Task → `Agent Failed`；评论错误摘要；可配置自动重试 N 次 |
 | `heartbeat` | 更新 run 日志；超时未心跳则失败 |
 
-### 5.4 必须具备的工程属性
+### 6.4 必须具备的工程属性
 
-1. **幂等**：同一 `linear_task_id` + 同一「进入 Ready」事件只建一个活跃 run（用 Linear 评论或外部 DB 记 `run_id`）。
-2. **超时**：例如 60–120 分钟无终态 → `Agent Failed`。
-3. **审计**：每次 run 存 Job 快照、事件流、PR URL，方便对照「工厂」产出。
+1. **幂等**：同一 `linear_task_id` + 同一「进入某派单状态」事件只建一个活跃 run。
+2. **超时**：analyze 可更短（如 15–30 分钟）；implement 60–120 分钟无终态 → `Agent Failed`。
+3. **审计**：每次 run 存 Job 快照、Preflight 冻结副本、事件流、PR URL。
 4. **密钥**：Linear API key、各 Agent token 只在编排环境；不进前端、不进仓库明文。
 
 ---
 
-## 6. Agent Adapter 怎么接（可插拔）
+## 7. Agent Adapter 怎么接（可插拔）
 
 每个 Adapter 实现同一接口即可，例如：
 
@@ -173,138 +401,144 @@ cancel(external_id)
 mapWebhookOrPoll(external) → 标准事件[]
 ```
 
-### 6.1 Cursor（可选之一）
+同一 Adapter 可跑 analyze / implement；靠 `job_kind` 切换系统提示词与权限（analyze：只读 clone；implement：可写分支）。
+
+### 7.1 Cursor（可选之一）
 
 - 调 Cursor Cloud Agent / Automation 相关 API（或由 Cursor Automation 听自定义 webhook 再跑）；
-- 或：编排只负责改 Linear，**另建** Cursor Automation「Status = Agent Running」——但那会把触发逻辑拆两处，**不如编排统一调 Cursor API**（若你方有权限与配额）。
+- 或：编排只负责改 Linear，**另建** Cursor Automation——但触发逻辑拆两处不如编排统一调 Cursor API（若你方有权限与配额）。
 
 若暂时只用 Cursor、又不想写编排：可退回方案 A；一旦要第二家 Agent，再迁到本方案 B。
 
-### 6.2 Claude Code / CLI 类
+### 7.2 Claude Code / CLI 类
 
 - Orchestrator worker 起容器或机器，注入 repo clone、`job` 文件、环境变量；
 - 跑固定入口脚本（例如 `agent-runner --job job.json`）；
-- 脚本内：读 Job → 按仓库 `AGENT.md` / SOP 执行 → `git` push → `gh`/`origin` 开 PR → POST `pr_opened` / `succeeded`。
+- analyze：只读 + 输出 Preflight；implement：读冻结 Preflight → 按仓库 `AGENT.md` / SOP → verify → 开 PR。
 
-### 6.3 自建 Agent SDK / 其他 SaaS
+### 7.3 自建 Agent SDK / 其他 SaaS
 
 - 把 Job 映射成该产品的「session / task」创建请求；
 - 用其 webhook 转成标准事件。
 
-**新增一家 Agent = 新 Adapter 文件，不改 Linear 状态机。**
+**新增一家 Agent = 新 Adapter 文件，不改 Linear 状态机与 Preflight 契约。**
 
 ---
 
-## 7. 端到端时序（Happy path）
+## 8. 端到端时序（Happy path）
 
 ```text
 1. PM/TL 在 Linear 建 Story，写清验收标准
-2. 拆出 Task（人工或「拆单 Agent」只读 Story、只写子 Issue，不改业务代码）
-3. 负责人给 Task 填 agent/repo，拖到 Ready for Agent
-4. Linear webhook → Orchestrator
-5. Orchestrator：建 run → Task 改为 Agent Running → 调对应 Adapter.start(job)
-6. Agent：按仓库 SOP 改代码、跑 pnpm verify（或等价）、开 PR
-7. Adapter 上报 pr_opened → Orchestrator 评论 PR、状态 In Review
-8. 人审 + CI 通过后合并；Git「PR merged」→ Orchestrator → Task Done
-9. 若 Story 下 Task 全 Done → Story Done（或通知 TL）
+2. 拆出 Task（人工或拆单 Agent）；填 stack=jvm-backend 等
+3. 拖到 Needs Analysis → Orchestrator 派 analyze
+4. 分析 Agent：只读仓库，贴 Preflight（改表/迁移/架构/依赖/JVM…）
+5. 闸门：自动过或 Analysis Review 人批 → Ready for Agent
+6. Orchestrator 带冻结 Preflight 派 implement
+7. 实现 Agent：按契约改代码；需要则写 migration；跑仓库 verify/ArchUnit；开 PR
+8. CI 红则不得 Done；绿 + 人审合并 → Task Done
+9. Story 下 Task 全 Done → Story Done
 ```
 
-失败路径：`failed` / 超时 → `Agent Failed` → 人改描述或换 agent 后拖回 `Ready for Agent`（新 `run_id`）。
+失败路径：`failed` / 超时 → `Agent Failed`；Preflight 被否 → 回 `Needs Analysis`（新 `run_id`）。发现契约错误 → `Blocked` / 重分析，禁止实现 Agent 私自改范围。
 
 ---
 
-## 8. 和「只接 Cursor」差在哪
+## 9. 和「只接 Cursor」差在哪
 
 | | 只接 Cursor Automations | 本文（Linear + 编排） |
 |--|-------------------------|------------------------|
 | 触发 | Cursor 直接听 Linear | **你们的服务**听 Linear |
+| 中间分析 | 多靠一次对话里临场发挥 | **强制 Preflight + 闸门** |
 | 换 Agent | 基本换不了 | Adapter 热插 |
-| 队列/配额/审计 | 受 Cursor 产品形态限制 | 自己定 |
+| 队列/配额/审计 | 受 Cursor 产品形态限制 | 自己定（含 Preflight 冻结） |
 | 回写状态 | 靠 Agent 提示词自觉改 | **编排强制状态机** |
-| 与本仓库 SOP | Cursor 读 `AGENT.md` | **任意 Agent** 被要求读同一 SOP |
+| 与仓库 SOP | Cursor 读 `AGENT.md` | **任意 Agent** 读同一 SOP + 同一契约 |
 
 Cursor 仍然可以是默认 `agent=cursor`；只是它降级为 **执行器之一**。
 
 ---
 
-## 9. 落地步骤（按顺序做）
+## 10. 落地步骤（按顺序做）
 
 ### Phase 0 — 约定（半天内能定完）
 
-1. 在 Linear 建好 Task 工作流状态（上一节命名可照抄）。
-2. 写一页团队约定：何时拖 `Ready for Agent`、Acceptance 模板、禁止事项。
-3. 选定第一个 Adapter（建议先 CLI/自建或你最熟的一家，验证闭环；Cursor 可第二家再接）。
+1. 在 Linear 建好含 `Needs Analysis` / `Analysis Review` 的工作流。
+2. 定 Preflight 字段与硬闸门（breaking schema、新依赖、perf high）。
+3. 选定第一个 Adapter；定 analyze / implement 两套提示词入口。
 
 ### Phase 1 — 竖切闭环（推荐第一个可演示切片）
 
-1. Linear webhook → Orchestrator 只处理「→ Ready for Agent」。
-2. 一个 **Mock Adapter** 或真实 Adapter：clone → 空提交/小改动 → 开 PR → 回调。
-3. 回写：`Agent Running` → `In Review` →（手动或 Git webhook）`Done`。
-4. 全程在 Linear 评论里能看到 run 链接与 PR。
+1. webhook：`Needs Analysis` → mock analyze 贴固定 Preflight；人批 → `Ready` → mock implement 开空 PR。
+2. 证明状态机与冻结快照，不先追求真智能。
 
-**验收**：拖一张 Task，自动出现 PR，状态按表走完。
+**验收**：一张后端风格 Task 能走完「分析评论 → 批准 → PR」。
 
-### Phase 2 — 接真 Agent + 本仓库 SOP
+### Phase 2 — 真分析 + 真实现
 
-1. Adapter 启动时注入：读 `AGENT.md`、跑 `pnpm verify`、失败自修策略。
-2. `job_kind=plan-only` 与 `implement` 分流。
-3. `Blocked`：Agent 缺验收标准时提问并停。
+1. analyze 会读实体/migration/模块边界并填真实 Preflight。
+2. implement 消费冻结报告；CI 加 migration/依赖 diff/架构检查。
+3. `Blocked` 与重分析路径跑通。
 
 ### Phase 3 — 工厂化
 
-1. 多仓库、`agent` 路由、并发上限、重试与死信队列。
-2. 拆单 Agent（Story → Tasks）与实现 Agent 分离。
-3. 度量：Lead time、Agent 一次成功率、人工介入率（可对照 `docs/SUMMARY.md` 成熟度路线）。
+1. 多仓库、`stack` 路由不同 Preflight 模板、并发上限、死信队列。
+2. 拆单 / 分析 / 实现 三角色分离（可同一 Agent 产品，不同 job_kind）。
+3. 度量：分析一次通过率、硬闸门拦截率、实现超范围失败率、Lead time。
 
 ---
 
-## 10. 明确不要做的事（YAGNI）
+## 11. 明确不要做的事（YAGNI）
 
 - 不要自建第二套看板替代 Linear。
 - 不要在前端聊天台里塞派单状态机（本仓库 Dify 聊天是另一条线）。
 - 不要让每个 Agent 各自改 Linear 状态且互不通气——**状态迁移以 Orchestrator 为准**。
-- 不要「创建 Issue 就立刻 gen code」；用 `Ready for Agent` 当闸门。
+- 不要「创建 Issue / 一进 Ready 就 gen code」；**先 Preflight**。
+- 不要把「是否改表/加 jar/性能」只写在聊天散文里——**必须进契约字段**。
+- 不要让实现 Agent 在写代码时顺便「修正」未批准的大范围方案。
 - 不要把 LLM API Key 写进 Linear 字段或 git。
 
 ---
 
-## 11. 与本仓库文档的关系
+## 12. 与本仓库文档的关系
 
 | 文档 | 角色 |
 |------|------|
-| **本文** | 工厂编排：Linear ↔ Agent 的怎么做 |
+| **本文** | 工厂编排 + **Preflight 中间层** |
 | [`how-ai-follows-sop.md`](./how-ai-follows-sop.md) | **单个** Agent 进仓库后如何按 SOP 写代码 |
 | [`SUMMARY.md`](./SUMMARY.md) | 验证体系与规模化成熟度 |
 | `AGENT.md` / poteto-mode | Agent 执行期强制流程 |
 
-关系：**编排决定「哪张卡、哪个 Agent、何时跑」；SOP 决定「跑的时候怎么写才算合格」。**
+关系：**编排决定「哪张卡、分析还是实现、何时跑」；Preflight 决定「后端关键工程决策」；SOP/CI 决定「写出来算不算合格」。**
 
 ---
 
-## 12. 最小接口草图（实现时对照）
+## 13. 最小接口草图（实现时对照）
 
 仅作设计锚点，语言不限。
 
 ```text
-POST /webhooks/linear          # 验签 → 入队
-POST /runs/:id/events          # Adapter 回调
-GET  /runs/:id                 # 审计查询
+POST /webhooks/linear          # 验签 → 入队（按状态分支 analyze/implement）
+POST /runs/:id/events          # Adapter 回调（含 preflight_submitted）
+GET  /runs/:id                 # 审计查询（含冻结 preflight）
+POST /tasks/:id/approve-preflight
 
 Adapter.start(job) -> external_id
 ```
 
 Linear 应用：开 webhook + API key（改状态、评论）。  
-Git：PR opened/merged webhook 可选，用于 `Done` 门闩。
+Git：PR opened/merged webhook 可选，用于 `Done` 门闩。  
+CI：migration 共存检查、依赖 diff、ArchUnit/模块边界。
 
 ---
 
-## 13. 小结
+## 14. 小结
 
 1. **看板用 Linear**，不要重造。  
-2. **自建薄 Orchestrator**，听 `Ready for Agent`，回写状态。  
-3. **Agent 全部走 Adapter**，Cursor 只是可选项。  
-4. **仓库 SOP + `pnpm verify`** 保证代码质量；编排保证流程闭环。  
-5. 先做 Phase 1 竖切，再接第二家 Agent。
+2. **中间加 Preflight**：改表 / 迁移 / 架构 / 新 jar / JVM 性能先结构化判定再写码。  
+3. **分析与实现拆开**；无批准契约不得 implement。  
+4. **Orchestrator + Adapter** 可插拔；Cursor 只是可选项。  
+5. **仓库 SOP + CI 执法** 托底；提示词不够。  
+6. 先 Phase 1 状态机竖切，再上真后端分析。
 
 ---
 
@@ -312,8 +546,8 @@ Git：PR opened/merged webhook 可选，用于 `Done` 门闩。
 
 若认可本文：
 
-1. 在仓库落地 `orchestrator/`（或独立 repo）的 Phase 1 竖切；或  
-2. 先只加 Linear Issue 模板 + Acceptance 模板到 `.linear/` / `docs/`；或  
-3. 先实现某一个具体 Adapter 的对接说明（指定 Agent 名）。
+1. 落 Phase 1 竖切（含 mock Preflight + 批准闸门）；或  
+2. 先加 Linear 模板 + 后端 Preflight YAML 样例到 `docs/templates/`；或  
+3. 指定一家 Agent，写 analyze/implement 两套对接说明。
 
 请直接回复要开哪一步。
