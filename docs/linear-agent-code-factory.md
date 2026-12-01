@@ -332,6 +332,70 @@ Label `perf-sensitive` 或路径命中配置的「热点包名」时，把默认
 
 **后端业务仓**应有自己的 `AGENT.md` + playbook（Feature 里强制 Preflight 字段）+ CI 执法；本文不绑死某一家 Agent，只定契约。
 
+### 5.7 Java 后端：有没有类似 oxlint / CI 压测？
+
+**有架构执法，但形态不同；全量 JVM 压测一般不塞进每个 PR。**
+
+#### 架构：最接近 FE `oxlint ddd/*` 的是 **ArchUnit**（+ 可选 Spring Modulith）
+
+| FE（本仓库） | Java 后端常见做法 |
+|--------------|-------------------|
+| oxlint `ddd/*` 扫 import / 分层 | **ArchUnit**：用 JUnit 写规则（domain 不依赖 Spring、web 不直连 dao、包无环依赖） |
+| 每次 `pnpm lint` / PR CI | ArchUnit 挂在 **`./gradlew test` / `mvn test`**，**每个 PR 必跑**（秒～十几秒级） |
+| 历史债一次清不完 | `FreezingArchRule`：只拦**新增**违规，旧债冻结后慢慢还 |
+| 模块边界 | **Spring Modulith** `ApplicationModules.verify()`：模块无环、禁止碰别模块 internal；可叠 jMolecules DDD 规则 |
+| 静态气味 | SpotBugs / Error Prone / Checkstyle / PMD / Spotless（偏 bug/风格，不替代分层规则） |
+| 依赖治理 | Maven/Gradle **BOM** + Enforcer（禁依赖、禁版本漂移）+ OWASP/依赖 CVE 扫描 |
+
+ArchUnit 示例（语义对标「Domain 不许碰框架」）：
+
+```java
+@ArchTest
+static final ArchRule domain_pure =
+    noClasses().that().resideInAPackage("..domain..")
+        .should().dependOnClassesThat()
+        .resideInAnyPackage("org.springframework..", "..infrastructure..")
+        .because("domain must stay pure");
+```
+
+Spring 模块化单体可再加：
+
+```java
+ApplicationModules.of(Application.class).verify();
+```
+
+**工厂侧约定**：`architecture.enforcers` 写明 `archunit` / `modulith`；实现 Agent 本地先跑这些测试；CI 红不得进 `Done`。
+
+#### 性能：没有和 oxlint 对等的「每次 PR 全量压测」——分层做
+
+| 层级 | 工具 | 何时跑 | 作用 |
+|------|------|--------|------|
+| **微基准** | **JMH** | 改热点算法/序列化时；常 **nightly** 或手动，少进每个 PR | 比两个实现谁更快；对 CI 噪声敏感 |
+| **API/服务压测** | Gatling / JMeter / k6 | **nightly / 预发 / release**；偶发「smoke 压测」job | QPS、p95/p99、错误率相对基线 |
+| **集成态性能信号** | 带数据量的集成测试、SQL explain、超时断言 | 可进 PR（轻量） | 拦住明显 N+1 / 全表扫，不是正式容量证明 |
+| **运行时画像** | JFR / async-profiler / Micrometer+看板 | 预发与生产 | 真实 GC、分配、锁竞争；不替代设计期 Preflight |
+
+**推荐 CI 策略（后端工厂默认）**：
+
+```text
+每个 PR（快门，对标 pnpm verify）:
+  unit + ArchUnit/Modulith + 迁移检查 + 依赖 enforcer
+  +（可选）针对改动包的轻量集成 / 超时断言
+
+Preflight.jvm_perf.risk = medium|high 时额外要求:
+  medium → PR 描述附 explain / 数据量集成结论；或触发「小流量 smoke」job
+  high   → 人批 + 合并前跑 Gatling/JMH 对比基线（可单独 workflow_dispatch / nightly 门禁）
+
+不要: 每个小 CRUD PR 都跑全链路压测（慢、不稳、贵）
+```
+
+和 Preflight 的衔接：`jvm_perf.required_checks` 应写成可执行项，例如 `jmh:OrderPricingBenchmark`、`gatling:CheckoutSimulation`、`ci:archunit`——Orchestrator/实现 Agent 只认这些名字是否在 CI 绿过。
+
+#### 一句话对照
+
+- **架构**：Java 用 **ArchUnit（± Modulith）当 oxlint**，挂普通测试进 PR。  
+- **性能**：用 **JMH + Gatling/k6 分层**；PR 保架构与正确性，压测保容量——**按风险触发，不按每个 PR 全量扫射**。
+
 ---
 
 ## 6. Orchestrator：最小该有什么
