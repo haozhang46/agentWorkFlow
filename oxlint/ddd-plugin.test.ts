@@ -654,6 +654,11 @@ tester.run("request-via-queue", rules["request-via-queue"], {
       code: `export function probe() { return fetch('/health') }\n`,
     },
     {
+      name: "sseRequest primitive may use fetch",
+      filename: "src/infrastructure/queue/sseRequest.ts",
+      code: `export function probe() { return fetch('/api/chat') }\n`,
+    },
+    {
       name: "tests are ignored",
       filename: "src/infrastructure/dify/HttpWorkflowCatalog.test.ts",
       code: `export function probe() { return fetch('/api/workflows') }\n`,

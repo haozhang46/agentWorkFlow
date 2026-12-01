@@ -856,7 +856,8 @@ function httpClientCallName(node) {
 }
 
 function isRequestQueueFile(filename) {
-  return /\/infrastructure\/queue\/RequestQueue\.[cm]?[jt]sx?$/.test(srcRel(filename));
+  // Low-level queue HTTP primitives may call fetch directly (still via enqueue).
+  return /\/infrastructure\/queue\/(RequestQueue|sseRequest)\.[cm]?[jt]sx?$/.test(srcRel(filename));
 }
 
 /**

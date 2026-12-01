@@ -76,6 +76,7 @@ Rules:
 - Implement ports; put latency, abort, and queue keys here.
 - Request coalescing / latest-wins belongs in `RequestQueue` (or equivalent), not Domain.
 - Every infrastructure `fetch` / HTTP client call must run inside `RequestQueue.enqueue` (inject the queue via `createDeps`). Oxlint: `ddd/request-via-queue`.
+- Streaming / SSE chat must use `enqueueSseJson(queue, …)` from `src/infrastructure/queue/sseRequest.ts` (POST + `text/event-stream` through the same queue; not bare `EventSource`).
 - Translate upstream payloads in `src/infrastructure/acl/` (`orderAcl`, `authAcl`). Ports keep speaking `OrderDraft` and `authJson`. Word list, translation table, and diagrams: [`docs/glossary-acl.md`](./docs/glossary-acl.md).
 
 ## Presentation
