@@ -1,0 +1,101 @@
+name: deploy-chat
+
+# Build FE image on GitHub Actions, push GHCR, SSH pull+restart on the host.
+# No host IPs in this file — use Secrets. Private Dify steps: deploy/ submodule.
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-chat
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  IMAGE: ghcr.io/${{ github.repository_owner }}/agent-workflow-chat
+  DEPLOY_HOST: ${{ secrets.SSH_HOST }}
+  DEPLOY_USER: ${{ secrets.SSH_USER || 'root' }}
+  REMOTE_DIR: /opt/agent-workflow-chat
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      image_tag: ${{ steps.meta.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Image tag
+        id: meta
+        run: echo "tag=${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Login GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build & push chat FE
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ env.IMAGE }}:${{ steps.meta.outputs.tag }}
+            ${{ env.IMAGE }}:latest
+          cache-from: type=gha,scope=agent-workflow-chat
+          cache-to: type=gha,mode=max,scope=agent-workflow-chat
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require SSH secrets
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+        run: |
+          if [ -z "$SSH_PRIVATE_KEY" ] || [ -z "$SSH_HOST" ]; then
+            echo "Set secrets SSH_PRIVATE_KEY and SSH_HOST to deploy. Build image was pushed anyway."
+            exit 0
+          fi
+          echo "ssh_ok=1" >> "$GITHUB_ENV"
+
+      - name: Pull and restart on host
+        if: ${{ env.ssh_ok == '1' }}
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GHCR_USER: ${{ github.actor }}
+          IMAGE_TAG: ${{ needs.build.outputs.image_tag }}
+          IMAGE: ${{ env.IMAGE }}
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER || 'root' }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          command_timeout: 30m
+          envs: GHCR_TOKEN,GHCR_USER,IMAGE_TAG,IMAGE
+          script_stop: true
+          script: |
+            set -euo pipefail
+            REMOTE_DIR="${{ env.REMOTE_DIR }}"
+            mkdir -p "$REMOTE_DIR"
+            cd "$REMOTE_DIR"
+            if [ ! -f docker-compose.yml ]; then
+              echo "Place docker-compose.yml in $REMOTE_DIR first (copy from public repo)."
+              exit 1
+            fi
+            echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
+            export CHAT_IMAGE="${IMAGE}:${IMAGE_TAG}"
+            docker pull "$CHAT_IMAGE"
+            docker tag "$CHAT_IMAGE" agent-workflow-chat:latest
+            if docker compose version >/dev/null 2>&1; then DC="docker compose"; else DC="docker-compose"; fi
+            $DC up -d --no-build --remove-orphans
+            $DC ps
+            echo DEPLOY_OK
