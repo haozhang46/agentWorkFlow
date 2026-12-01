@@ -1,0 +1,17 @@
+---
+description: Mandatory entry SOP for every non-trivial change in this repo
+alwaysApply: true
+---
+
+# Start here (do not skip)
+
+For any non-trivial task (feature, refactor, bugfix, lint/rule work, deletes that touch product surface):
+
+1. Read [`AGENT.md`](../../AGENT.md) first.
+2. Run `pnpm skills:install` if `.agents/skills/poteto-mode/` is missing, then read `.agents/skills/poteto-mode/SKILL.md` and match a playbook under `.agents/playbooks/` (or poteto-mode playbooks).
+3. Name layers before coding: Domain / Application / Infrastructure / Presentation. Follow [`agent.md`](../../agent.md) (queue, ACL, oxlint `ddd/*`).
+4. Prefer TDD for behavior changes; do not “fix” tests to match broken code.
+5. Before UI, read `registry.json` then `r/<name>.json`.
+6. Finish with `pnpm verify` (not only lint). Open a PR when `main` is protected — do not bypass the repo’s PR rules unless the user explicitly asks.
+
+Trivial one-line typo / comment-only edits may skip poteto-mode; everything else uses this path.
