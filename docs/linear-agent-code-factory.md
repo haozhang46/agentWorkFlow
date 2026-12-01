@@ -396,6 +396,206 @@ Preflight.jvm_perf.risk = medium|high 时额外要求:
 - **架构**：Java 用 **ArchUnit（± Modulith）当 oxlint**，挂普通测试进 PR。  
 - **性能**：用 **JMH + Gatling/k6 分层**；PR 保架构与正确性，压测保容量——**按风险触发，不按每个 PR 全量扫射**。
 
+### 5.8 JVM 性能测试怎么接到 CI（可照抄的接法）
+
+目标不是「每个 PR 打满压测」，而是：**三条流水线 + 明确门禁**，并和 Preflight 的 `jvm_perf.required_checks` 对上号。
+
+#### 总览：三条流水线
+
+```text
+┌─────────────────────┐
+│ 1) pr-verify        │  每个 PR：单测 + ArchUnit +（可选）perf-smoke 超时断言
+└─────────┬───────────┘
+          │
+┌─────────▼───────────┐
+│ 2) perf-jmh         │  path filter / label `perf-jmh` / risk≥medium
+│    对比 main 基线    │  回归超阈值 → fail 或仅评论告警
+└─────────┬───────────┘
+          │
+┌─────────▼───────────┐
+│ 3) perf-load        │  nightly + workflow_dispatch + label `perf-load`
+│    Gatling/k6       │  打 staging；绝对 SLO + 相对基线；上传报告 artifact
+└─────────────────────┘
+```
+
+| Check 名（写进 Preflight） | 流水线 | 何时必绿 |
+|----------------------------|--------|----------|
+| `ci:archunit` | `pr-verify` | 每个实现 PR |
+| `ci:perf-smoke` | `pr-verify` 里可选 job | `jvm_perf.risk≥medium` |
+| `jmh:<BenchmarkClass>` | `perf-jmh` | risk≥medium 且改到热点代码，或打了 label |
+| `gatling:<Simulation>` | `perf-load` | risk=high，或发布前 / nightly 门禁 |
+
+GitHub 上把对应 job 配成 **required check**（或用 ruleset：有 label `perf-load` 时才要求该 check）。工厂 Orchestrator 只看这些 check 是否 success。
+
+#### A. PR 里只放「性能烟雾」，不是压测
+
+在普通集成测试里断言「别太离谱」（防 N+1 / 接口炸），例如固定数据量下接口必须在 N ms 内结束。这挂在 `pr-verify`，和单测一起跑。
+
+```text
+./gradlew test archUnitTest
+./gradlew perfSmokeTest   # 可选，仅当 path 命中 hot 包或 label
+```
+
+**不要**在这里起 Gatling 打几千 RPS。
+
+#### B. JMH 接到 CI（微基准回归）
+
+仓库结构建议独立模块 `benchmarks/`（JMH 插件），输出 JSON：
+
+```bash
+# Gradle 示例
+./gradlew :benchmarks:jmh \
+  -PjmhInclude='.*OrderPricingBenchmark' \
+  -PjmhArgs='-rf json -rff build/jmh-result.json -wi 3 -i 5 -f 1 -t 1'
+```
+
+**GitHub Actions 模式**（PR 对比 `main` 基线；合并后更新基线）：
+
+```yaml
+# .github/workflows/perf-jmh.yml
+name: perf-jmh
+on:
+  pull_request:
+    paths:
+      - '**/order/**'
+      - 'benchmarks/**'
+      - '.github/workflows/perf-jmh.yml'
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: perf-jmh-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  jmh:
+    runs-on: ubuntu-latest
+    # 自托管「性能机」更稳；共享 runner 噪声大，阈值要放宽
+    timeout-minutes: 45
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - name: Run JMH
+        run: |
+          ./gradlew :benchmarks:jmh \
+            -PjmhArgs='-rf json -rff benchmarks/jmh-result.json -wi 3 -i 5 -f 1 -t 1'
+      - name: Compare / store baseline
+        # 任选：自写脚本，或社区 action（如 jmh-benchmark-action）
+        # 思路：PR 下载 main 的 baseline.json，算 score 相对变化
+        # 慢于阈值（如 -10%）→ exit 1；push main 则上传新基线（独立 branch 或 artifact）
+        run: python scripts/compare_jmh.py \
+          --candidate benchmarks/jmh-result.json \
+          --baseline-ref origin/main \
+          --fail-threshold -0.10
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: jmh-result
+          path: benchmarks/jmh-result.json
+```
+
+要点：
+
+1. **固定机器画像**（CPU 型号/禁用 turbo 很难在 GitHub-hosted 上保证）→ 阈值建议 **10%～20%**，先测「自己比自己」的噪声再定。  
+2. **Warmup + 足够 iteration**；结果用 **主指标**（如 `ops/s` 或 `ns/op`）对比，不要盯单次毛刺。  
+3. 基线存 **独立 branch**（如 `perf-baselines`）或 `main` 上的 `benchmarks/baseline.json`（更新要刻意，勿每次自动吞回归）。  
+4. PR 可用 path filter / label `perf-jmh` 触发，避免无关 PR 空跑。
+
+#### C. Gatling / k6 接到 CI（服务压测）
+
+打的是 **已部署的 staging**（或 CI 里 docker-compose 起的短命环境），不是「编译期魔法」。
+
+```yaml
+# .github/workflows/perf-load.yml
+name: perf-load
+on:
+  schedule:
+    - cron: '0 16 * * *'          # nightly
+  workflow_dispatch:
+    inputs:
+      base_url:
+        default: https://staging.example.com
+  pull_request:
+    types: [labeled]
+
+jobs:
+  gatling:
+    if: >
+      github.event_name != 'pull_request' ||
+      contains(github.event.pull_request.labels.*.name, 'perf-load')
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      # 若打本地栈：先 compose up 应用 + 依赖，再压
+      # - run: docker compose -f docker-compose.perf.yml up -d --wait
+      - name: Run Gatling
+        id: gatling
+        continue-on-error: true
+        run: |
+          mvn -f perf/pom.xml gatling:test \
+            -DbaseUrl=${{ github.event.inputs.base_url || 'https://staging.example.com' }} \
+            -Dgatling.simulationClass=com.example.CheckoutSimulation
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gatling-report
+          path: perf/target/gatling/
+      - name: Enforce gates
+        if: steps.gatling.outcome == 'failure'
+        run: exit 1
+```
+
+**门禁写在 Simulation 断言里**（绝对 SLO）+ **脚本对比基线**（相对回归）：
+
+```text
+绝对（每次跑）:  errorRate < 1% 且 p95 < 500ms（示例）
+相对（对比 baseline.json）: p95 恶化 < 15%，吞吐下降 < 10%
+基线：仅 main 上「刻意晋升」的一次成功 nightly，不要自动吃掉每一次轻微变差
+```
+
+k6 同理：`k6 run --out json=result.json script.js`，用 `thresholds` 做绝对门，再用脚本比基线。
+
+#### D. 和工厂 / PR 合并策略怎么绑
+
+```text
+Preflight.jvm_perf.risk = low
+  → 只要 pr-verify（含 ArchUnit）
+
+risk = medium
+  → 实现 Agent 在 PR 打 label perf-jmh 或 path 自动触发
+  → required: jmh 相关 check（或 ci:perf-smoke）
+  → 可选：评论贴 JMH 对比表
+
+risk = high
+  → 打 label perf-load；合并前 required: gatling/k6 check 绿
+  → Staging 必须是与生产接近的规格；报告 artifact 留存
+```
+
+Branch protection 示例：`pr-verify` 常驻 required；`perf-jmh` / `perf-load` 用 **ruleset + label** 或 Orchestrator 在 Linear/GitHub 上动态要求（合并机器人查 check 名是否 ∈ `required_checks`）。
+
+#### E. 落地顺序（别一次上全套）
+
+1. **先** ArchUnit + `pr-verify`（架构门）。  
+2. **再** 给 1～2 个真热点加 JMH + `perf-jmh.yml` + 人工定阈值。  
+3. **再** staging + Gatling nightly；观察一周噪声后再设相对阈值。  
+4. **最后** 接到 Preflight：`required_checks` 写成 CI job 真名，Agent/编排认 check。
+
+常见坑：共享 GitHub runner 抖动当回归、每个 PR 全量压测、自动更新基线吞掉变慢、压测打到无隔离的共享 staging 被别人流量污染。
+
 ---
 
 ## 6. Orchestrator：最小该有什么
