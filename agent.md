@@ -75,6 +75,7 @@ Rules:
 
 - Implement ports; put latency, abort, and queue keys here.
 - Request coalescing / latest-wins belongs in `RequestQueue` (or equivalent), not Domain.
+- Every infrastructure `fetch` / HTTP client call must run inside `RequestQueue.enqueue` (inject the queue via `createDeps`). Oxlint: `ddd/request-via-queue`.
 - Translate upstream payloads in `src/infrastructure/acl/` (`orderAcl`, `authAcl`). Ports keep speaking `OrderDraft` and `authJson`. Word list, translation table, and diagrams: [`docs/glossary-acl.md`](./docs/glossary-acl.md).
 
 ## Presentation
@@ -145,6 +146,7 @@ src/presentation/
 | Import of `src/domain/<bc>/someFile` from outside that package                                  | `ddd/domain-barrel`           |
 | Application imports UI, infrastructure, `fetch`, or storage                                     | `ddd/application-boundary`    |
 | Infrastructure imports UI, or an application use case instead of a port                         | `ddd/infrastructure-boundary` |
+| Infrastructure calls `fetch` / axios / etc. outside `RequestQueue.enqueue`                      | `ddd/request-via-queue`       |
 | A page section value-imports domain, a use case, or a repository, or calls `applyChange`        | `ddd/section-viewmodel`       |
 | A domain function named `applyOrderChange`, `updateOrder`, `mutateDraft`, and similar           | `ddd/apply-change-name`       |
 | A native control or third-party widget that duplicates a file in `components/base/`             | `ddd/base-component`          |

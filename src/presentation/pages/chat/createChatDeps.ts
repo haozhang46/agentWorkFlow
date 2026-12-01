@@ -1,10 +1,11 @@
 import { createHttpDifyChatGateway } from "../../../infrastructure/dify/HttpDifyChatGateway";
 import { createHttpWorkflowCatalog } from "../../../infrastructure/dify/HttpWorkflowCatalog";
+import type { RequestQueue } from "../../../infrastructure/queue/RequestQueue";
 
-export function createChatDeps() {
+export function createChatDeps(queue: RequestQueue) {
   return {
-    catalog: createHttpWorkflowCatalog(),
-    chat: createHttpDifyChatGateway(),
+    catalog: createHttpWorkflowCatalog(queue),
+    chat: createHttpDifyChatGateway(queue),
   };
 }
 

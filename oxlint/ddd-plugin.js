@@ -811,6 +811,90 @@ const noImperativeHandle = {
   },
 };
 
+const HTTP_CLIENT_OBJECTS = new Set(["axios", "ky", "got"]);
+
+function isEnqueueCallee(callee) {
+  if (!callee) return false;
+  if (callee.type === "Identifier") return callee.name === "enqueue";
+  if (
+    callee.type === "MemberExpression" &&
+    callee.computed === false &&
+    callee.property?.type === "Identifier"
+  ) {
+    return callee.property.name === "enqueue";
+  }
+  return false;
+}
+
+function insideEnqueueCallback(node) {
+  let current = node.parent;
+  while (current) {
+    if (current.type === "CallExpression" && isEnqueueCallee(current.callee)) {
+      return true;
+    }
+    current = current.parent;
+  }
+  return false;
+}
+
+function httpClientCallName(node) {
+  const callee = node.callee;
+  if (!callee) return null;
+  if (callee.type === "Identifier" && callee.name === "fetch") return "fetch";
+  if (callee.type === "Identifier" && HTTP_CLIENT_OBJECTS.has(callee.name)) {
+    return callee.name;
+  }
+  if (
+    callee.type === "MemberExpression" &&
+    callee.object?.type === "Identifier" &&
+    HTTP_CLIENT_OBJECTS.has(callee.object.name) &&
+    callee.property?.type === "Identifier"
+  ) {
+    return `${callee.object.name}.${callee.property.name}`;
+  }
+  return null;
+}
+
+function isRequestQueueFile(filename) {
+  return /\/infrastructure\/queue\/RequestQueue\.[cm]?[jt]sx?$/.test(srcRel(filename));
+}
+
+/**
+ * Infrastructure HTTP must go through RequestQueue.enqueue (coalesce / latest-wins).
+ * Domain and application already ban fetch via boundary rules; this covers adapters.
+ */
+const requestViaQueue = {
+  meta: {
+    type: "problem",
+    schema: [],
+    messages: {
+      wrap: "Wrap `{{api}}` in `RequestQueue.enqueue(...)` (inject the queue via createDeps). Bare HTTP in infrastructure skips coalesce / latest-wins. See `src/infrastructure/queue/RequestQueue.ts`.",
+      httpNew:
+        "Do not construct `{{api}}` here. Use `fetch` (or an HTTP client) inside `RequestQueue.enqueue(...)`.",
+    },
+  },
+  create(context) {
+    const filename = filePath(context);
+    if (layerOf(filename) !== "infrastructure") return {};
+    if (isRequestQueueFile(filename) || isTestFile(filename)) return {};
+
+    return {
+      CallExpression(node) {
+        const api = httpClientCallName(node);
+        if (!api) return;
+        if (insideEnqueueCallback(node)) return;
+        context.report({ node, messageId: "wrap", data: { api } });
+      },
+      NewExpression(node) {
+        const name = calleeName(node.callee);
+        if (name !== "XMLHttpRequest" && name !== "WebSocket") return;
+        if (insideEnqueueCallback(node)) return;
+        context.report({ node, messageId: "httpNew", data: { api: name } });
+      },
+    };
+  },
+};
+
 const plugin = {
   meta: { name: "ddd" },
   rules: {
@@ -825,6 +909,7 @@ const plugin = {
     "named-hook-callback": namedHookCallback,
     "no-clone-element": noCloneElement,
     "no-imperative-handle": noImperativeHandle,
+    "request-via-queue": requestViaQueue,
   },
 };
 

@@ -7,7 +7,7 @@ export function createAppDeps() {
   return {
     auth: createAuthDeps(requestQueue),
     order: createOrderDeps(requestQueue),
-    chat: createChatDeps(),
+    chat: createChatDeps(requestQueue),
     dispose() {
       requestQueue.dispose();
     },

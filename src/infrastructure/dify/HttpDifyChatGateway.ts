@@ -1,4 +1,5 @@
 import type { ChatStreamEvent, DifyChatGateway } from "../../application/ports/DifyChatGateway";
+import type { RequestQueue } from "../queue/RequestQueue";
 
 async function readSseStream(response: Response, onEvent: (event: ChatStreamEvent) => void) {
   if (!response.body) {
@@ -30,26 +31,34 @@ async function readSseStream(response: Response, onEvent: (event: ChatStreamEven
   }
 }
 
-export function createHttpDifyChatGateway(baseUrl = ""): DifyChatGateway {
+export function createHttpDifyChatGateway(queue: RequestQueue, baseUrl = ""): DifyChatGateway {
   return {
-    async streamMessage(input, onEvent) {
-      const response = await fetch(`${baseUrl}/api/chat`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        signal: input.signal,
-        body: JSON.stringify({
-          workflowId: input.workflowId,
-          query: input.query,
-          conversationId: input.conversationId,
-        }),
-      });
-      if (!response.ok) {
-        const payload = (await response.json().catch(() => null)) as {
-          error?: string;
-        } | null;
-        throw new Error(payload?.error || `Chat failed (${response.status})`);
-      }
-      await readSseStream(response, onEvent);
+    streamMessage(input, onEvent) {
+      return queue.enqueue(
+        async function streamChat(qSignal) {
+          const response = await fetch(`${baseUrl}/api/chat`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            signal: qSignal,
+            body: JSON.stringify({
+              workflowId: input.workflowId,
+              query: input.query,
+              conversationId: input.conversationId,
+            }),
+          });
+          if (!response.ok) {
+            const payload = (await response.json().catch(() => null)) as {
+              error?: string;
+            } | null;
+            throw new Error(payload?.error || `Chat failed (${response.status})`);
+          }
+          await readSseStream(response, onEvent);
+        },
+        {
+          key: `chat:stream:${input.workflowId}`,
+          signal: input.signal,
+        },
+      );
     },
   };
 }

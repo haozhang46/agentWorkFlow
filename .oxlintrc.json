@@ -15,7 +15,8 @@
     "ddd/bem-classname": "error",
     "ddd/named-hook-callback": "error",
     "ddd/no-clone-element": "error",
-    "ddd/no-imperative-handle": "error"
+    "ddd/no-imperative-handle": "error",
+    "ddd/request-via-queue": "error"
   },
   "overrides": [
     {

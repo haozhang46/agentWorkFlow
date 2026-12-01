@@ -127,11 +127,6 @@ tester.run("application-boundary", rules["application-boundary"], {
       filename: "src/application/ports/OrderRepository.ts",
       code: `import type { OrderDraft } from '../../domain/order'\nexport type OrderRepository = { draft: OrderDraft }\n`,
     },
-    {
-      name: "fetch is fine in infrastructure",
-      filename: "src/infrastructure/repositories/MockOrderRepository.ts",
-      code: `export function load() { return fetch('/orders') }\n`,
-    },
   ],
   invalid: [
     {
@@ -634,6 +629,48 @@ tester.run("bem-classname", rules["bem-classname"], {
       filename: "src/presentation/pages/order/index.tsx",
       code: 'export const x = <div className="page bad_Name" />\n',
       errors: [{ messageId: "bem", data: { name: "bad_Name" } }],
+    },
+  ],
+});
+
+tester.run("request-via-queue", rules["request-via-queue"], {
+  valid: [
+    {
+      name: "fetch inside queue.enqueue",
+      filename: "src/infrastructure/dify/HttpWorkflowCatalog.ts",
+      code: `
+        export function create(queue) {
+          return {
+            list() {
+              return queue.enqueue(async () => fetch('/api/workflows'))
+            }
+          }
+        }
+      `,
+    },
+    {
+      name: "RequestQueue file may use fetch freely",
+      filename: "src/infrastructure/queue/RequestQueue.ts",
+      code: `export function probe() { return fetch('/health') }\n`,
+    },
+    {
+      name: "tests are ignored",
+      filename: "src/infrastructure/dify/HttpWorkflowCatalog.test.ts",
+      code: `export function probe() { return fetch('/api/workflows') }\n`,
+    },
+  ],
+  invalid: [
+    {
+      name: "bare fetch in adapter",
+      filename: "src/infrastructure/dify/HttpWorkflowCatalog.ts",
+      code: `export function list() { return fetch('/api/workflows') }\n`,
+      errors: [{ messageId: "wrap", data: { api: "fetch" } }],
+    },
+    {
+      name: "axios in adapter",
+      filename: "src/infrastructure/repositories/HttpOrderRepository.ts",
+      code: `export function load() { return axios.get('/orders') }\n`,
+      errors: [{ messageId: "wrap", data: { api: "axios.get" } }],
     },
   ],
 });
