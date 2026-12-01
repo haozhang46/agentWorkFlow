@@ -9,6 +9,7 @@
 | 文档                                                     | 用途                         | 阅读时间   |
 | -------------------------------------------------------- | ---------------------------- | ---------- |
 | [本页 SUMMARY](./SUMMARY.md)                             | 实施总览                     | 10 分钟    |
+| [Linear → AI 代码工厂](./linear-agent-code-factory.md)   | Story→Task→Code→状态闭环     | 15 分钟    |
 | [AI 如何遵循 SOP](./how-ai-follows-sop.md)               | Agent 执行流程               | 15 分钟    |
 | [验证工具实现指南](./verification-tools-setup.md)        | oxlint、Playwright、DevTools | 20-30 分钟 |
 | [AI 场景下的单元测试价值](./unit-tests-for-ai-agents.md) | 深度分析、常见误区           | 15-20 分钟 |
@@ -303,6 +304,7 @@ git commit -m "perf: reduce bundle size to 380KB"
 - [ ] 某些类型 PR 自动 merge（如 codebase gardening）
 - [ ] 性能优化自动化（Hill Climbing）
 - [ ] 外部输入（Slack、Linear、GitHub Issues）自动转化为任务
+- [ ] Linear → Orchestrator → 可插拔 Agent 的 Story/Task/Code 闭环（见 [linear-agent-code-factory.md](./linear-agent-code-factory.md)）
 
 **目标**：Lauren Tan 级别的规模（~2,500 PRs/月）。
 
@@ -370,6 +372,7 @@ git commit -m "perf: reduce bundle size to 380KB"
 | 文档               | 链接                                                                 |
 | ------------------ | -------------------------------------------------------------------- |
 | 实施总结           | [SUMMARY.md](./SUMMARY.md)                                           |
+| Linear 代码工厂    | [linear-agent-code-factory.md](./linear-agent-code-factory.md)       |
 | AI 遵循 SOP        | [how-ai-follows-sop.md](./how-ai-follows-sop.md)                     |
 | 工具实现（oxlint） | [verification-tools-setup.md](./verification-tools-setup.md)         |
 | 单元测试分析       | [unit-tests-for-ai-agents.md](./unit-tests-for-ai-agents.md)         |

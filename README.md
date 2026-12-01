@@ -35,6 +35,11 @@ docker compose up -d --build
 
 `Dockerfile` 多阶段构建；`docker-compose.yml` 通过环境变量注入 Dify 地址，**不含主机私密信息**。
 
+## Linear → AI 代码工厂（设计）
+
+Story → Task → 派给任意 AI Agent 写代码 → 回写 Task 状态的做法见  
+[`docs/linear-agent-code-factory.md`](./docs/linear-agent-code-factory.md)（Linear 为真相源；Agent 可插拔，不绑 Cursor）。
+
 ## 私有部署 / CD
 
 自建 Dify、主机清单与 CD 细节在 **私有 submodule** `deploy/`（需授权）。说明见 [`docs/cd.md`](./docs/cd.md)。
