@@ -56,8 +56,8 @@ export async function sendChatMessage(
       },
       (event: ChatStreamEvent) => {
         const type = event.event;
-        if (event.conversation_id) {
-          handlers.onConversationId(event.conversation_id);
+        if (event.conversationId) {
+          handlers.onConversationId(event.conversationId);
         }
         if (type === "node_started") {
           handlers.onActiveNode(event.data?.title ?? "Running…");

@@ -896,6 +896,95 @@ const requestViaQueue = {
   },
 };
 
+function isAclPath(path) {
+  return /(?:^|\/)src\/infrastructure\/acl(?:\/|$)/.test(stripExt(path));
+}
+
+function resolvesToAcl(fromFile, specifier) {
+  if (!specifier.startsWith(".")) return false;
+  return isAclPath(targetPath(fromFile, specifier));
+}
+
+/** Upstream DTO fields use snake_case; domain/ports speak camelCase. */
+function isUpstreamSnakeName(name) {
+  return typeof name === "string" && /^[a-z][a-z0-9]*(_[a-z0-9]+)+$/.test(name);
+}
+
+function propertyName(node) {
+  if (!node) return null;
+  if (node.type === "Identifier") return node.name;
+  if (node.type === "Literal" && typeof node.value === "string") return node.value;
+  if (node.type === "StringLiteral" && typeof node.value === "string") return node.value;
+  return null;
+}
+
+/**
+ * ACL files are infrastructure-only translators.
+ * Domain / application / presentation must not import `src/infrastructure/acl`.
+ */
+const aclBoundary = {
+  meta: {
+    type: "problem",
+    schema: [],
+    messages: {
+      import:
+        "Do not import the anti-corruption layer here (`{{specifier}}`). Translate upstream payloads only inside `src/infrastructure` adapters via `src/infrastructure/acl/`. Domain, ports, use cases, and pages speak domain language — see `docs/glossary-acl.md`.",
+    },
+  },
+  create(context) {
+    const filename = filePath(context);
+    const layer = layerOf(filename);
+    if (layer !== "domain" && layer !== "application" && layer !== "presentation") return {};
+    return moduleVisitors((node, specifier) => {
+      if (resolvesToAcl(filename, specifier)) {
+        context.report({ node, messageId: "import", data: { specifier } });
+      }
+    });
+  },
+};
+
+/**
+ * Domain + application must not carry upstream snake_case shapes
+ * (`conversation_id`, `pay_channel`, …). Map them in `src/infrastructure/acl/`.
+ */
+const noUpstreamShape = {
+  meta: {
+    type: "problem",
+    schema: [],
+    messages: {
+      snake:
+        "Upstream field `{{name}}` belongs in `src/infrastructure/acl/`, not in `{{layer}}`. Ports and domain use camelCase domain language (e.g. `conversationId`). See `docs/glossary-acl.md`.",
+    },
+  },
+  create(context) {
+    const filename = filePath(context);
+    const layer = layerOf(filename);
+    if (layer !== "domain" && layer !== "application") return {};
+    if (isTestFile(filename)) return {};
+
+    function report(node, name) {
+      if (!isUpstreamSnakeName(name)) return;
+      context.report({ node, messageId: "snake", data: { name, layer } });
+    }
+
+    return {
+      TSPropertySignature(node) {
+        report(node.key ?? node, propertyName(node.key));
+      },
+      PropertyDefinition(node) {
+        report(node.key ?? node, propertyName(node.key));
+      },
+      Property(node) {
+        report(node.key ?? node, propertyName(node.key));
+      },
+      MemberExpression(node) {
+        if (node.computed) return;
+        report(node.property, propertyName(node.property));
+      },
+    };
+  },
+};
+
 const plugin = {
   meta: { name: "ddd" },
   rules: {
@@ -911,6 +1000,8 @@ const plugin = {
     "no-clone-element": noCloneElement,
     "no-imperative-handle": noImperativeHandle,
     "request-via-queue": requestViaQueue,
+    "acl-boundary": aclBoundary,
+    "no-upstream-shape": noUpstreamShape,
   },
 };
 
