@@ -1,10 +1,10 @@
 #!/bin/sh
-# Lint, format, and the Nx affected graph before commit.
+# Lint and format before commit.
 set -eu
 
 root=$(git rev-parse --show-toplevel)
 
-if [ ! -f "$root/node_modules/oxlint/package.json" ] || [ ! -f "$root/node_modules/oxfmt/package.json" ] || [ ! -f "$root/node_modules/nx/package.json" ]; then
+if [ ! -f "$root/node_modules/oxlint/package.json" ] || [ ! -f "$root/node_modules/oxfmt/package.json" ]; then
   echo "pre-commit: dependencies missing. Run: pnpm install" >&2
   exit 1
 fi

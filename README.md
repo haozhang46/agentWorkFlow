@@ -16,7 +16,7 @@ pnpm install
 pnpm dev          # http://127.0.0.1:3847
 ```
 
-Home route is the chat desk. Demo order/admin routes remain under `/orders/:id` and `/admin` (auth required).
+Home route is the Dify chat desk (`/` and `/chat`). Template order/admin/auth demo routes were removed.
 
 ## Dify
 
