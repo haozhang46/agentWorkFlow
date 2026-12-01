@@ -59,6 +59,7 @@ Rules:
 - Request coalescing / latest-wins belongs in `RequestQueue` (or equivalent), not Domain.
 - Every infrastructure `fetch` / HTTP client call must run inside `RequestQueue.enqueue` (inject the queue via `createDeps`). Oxlint: `ddd/request-via-queue`.
 - Streaming / SSE chat must use `enqueueSseJson(queue, …)` from `src/infrastructure/queue/sseRequest.ts` (POST + `text/event-stream` through the same queue; not bare `EventSource`).
+- Upstream DTO ↔ domain translation lives in `src/infrastructure/acl/` only. Ports/domain use camelCase. Oxlint: `ddd/acl-boundary`, `ddd/no-upstream-shape`. Word list: [`docs/glossary-acl.md`](./docs/glossary-acl.md).
 
 ## Presentation
 
@@ -99,6 +100,8 @@ src/presentation/
 | Application imports UI, infrastructure, `fetch`, or storage                                     | `ddd/application-boundary`    |
 | Infrastructure imports UI, or an application use case instead of a port                         | `ddd/infrastructure-boundary` |
 | Infrastructure calls `fetch` / axios / etc. outside `RequestQueue.enqueue`                      | `ddd/request-via-queue`       |
+| Domain / application / presentation imports `src/infrastructure/acl/`                           | `ddd/acl-boundary`            |
+| Domain / application uses upstream snake_case fields (`conversation_id`, …)                     | `ddd/no-upstream-shape`       |
 | A page section value-imports domain, a use case, or a repository, or calls `applyChange`        | `ddd/section-viewmodel`       |
 | A domain function named `applyOrderChange`, `updateOrder`, `mutateDraft`, and similar           | `ddd/apply-change-name`       |
 | A native control or third-party widget that duplicates a file in `components/base/`             | `ddd/base-component`          |

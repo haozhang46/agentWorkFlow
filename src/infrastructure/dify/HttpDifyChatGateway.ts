@@ -1,11 +1,12 @@
-import type { ChatStreamEvent, DifyChatGateway } from "../../application/ports/DifyChatGateway";
+import type { DifyChatGateway } from "../../application/ports/DifyChatGateway";
+import { difySseToChatEvent, type DifySsePayload } from "../acl/difyAcl";
 import type { RequestQueue } from "../queue/RequestQueue";
 import { enqueueSseJson } from "../queue/sseRequest";
 
 export function createHttpDifyChatGateway(queue: RequestQueue, baseUrl = ""): DifyChatGateway {
   return {
     streamMessage(input, onEvent) {
-      return enqueueSseJson<ChatStreamEvent>(
+      return enqueueSseJson<DifySsePayload>(
         queue,
         {
           url: `${baseUrl}/api/chat`,
@@ -19,7 +20,9 @@ export function createHttpDifyChatGateway(queue: RequestQueue, baseUrl = ""): Di
           key: `chat:stream:${input.workflowId}`,
           signal: input.signal,
         },
-        onEvent,
+        function emitDomainEvent(payload) {
+          onEvent(difySseToChatEvent(payload));
+        },
       );
     },
   };

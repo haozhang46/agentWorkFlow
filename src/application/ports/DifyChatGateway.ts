@@ -1,7 +1,7 @@
 export type ChatStreamEvent = {
   event: string;
   answer?: string;
-  conversation_id?: string;
+  conversationId?: string;
   message?: string;
   data?: {
     title?: string;

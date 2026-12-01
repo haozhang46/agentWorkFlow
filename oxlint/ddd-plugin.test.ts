@@ -679,3 +679,64 @@ tester.run("request-via-queue", rules["request-via-queue"], {
     },
   ],
 });
+
+tester.run("acl-boundary", rules["acl-boundary"], {
+  valid: [
+    {
+      name: "adapter may import acl",
+      filename: "src/infrastructure/dify/HttpDifyChatGateway.ts",
+      code: `import { difySseToChatEvent } from '../acl/difyAcl'\nexport const x = difySseToChatEvent\n`,
+    },
+    {
+      name: "use case imports a port only",
+      filename: "src/application/use-cases/sendChatMessage.ts",
+      code: `import type { ChatStreamEvent } from '../ports/DifyChatGateway'\nexport type X = ChatStreamEvent\n`,
+    },
+  ],
+  invalid: [
+    {
+      name: "use case must not import acl",
+      filename: "src/application/use-cases/sendChatMessage.ts",
+      code: `import { difySseToChatEvent } from '../../infrastructure/acl/difyAcl'\nexport const x = difySseToChatEvent\n`,
+      errors: [{ messageId: "import" }],
+    },
+    {
+      name: "page must not import acl",
+      filename: "src/presentation/pages/chat/ChatPage.tsx",
+      code: `import { difySseToChatEvent } from '../../../infrastructure/acl/difyAcl'\nexport const x = difySseToChatEvent\n`,
+      errors: [{ messageId: "import" }],
+    },
+  ],
+});
+
+tester.run("no-upstream-shape", rules["no-upstream-shape"], {
+  valid: [
+    {
+      name: "camelCase port event",
+      filename: "src/application/ports/DifyChatGateway.ts",
+      code: `export type ChatStreamEvent = { conversationId?: string }\n`,
+    },
+    {
+      name: "acl may keep upstream snake_case",
+      filename: "src/infrastructure/acl/difyAcl.ts",
+      code: `export type DifySsePayload = { conversation_id?: string }\n`,
+    },
+  ],
+  invalid: [
+    {
+      name: "snake_case in a port",
+      filename: "src/application/ports/DifyChatGateway.ts",
+      code: `export type ChatStreamEvent = { conversation_id?: string }\n`,
+      errors: [{ messageId: "snake", data: { name: "conversation_id", layer: "application" } }],
+    },
+    {
+      name: "snake_case access in a use case",
+      filename: "src/application/use-cases/sendChatMessage.ts",
+      code: `export function read(event: { conversation_id?: string }) { return event.conversation_id }\n`,
+      errors: [
+        { messageId: "snake", data: { name: "conversation_id", layer: "application" } },
+        { messageId: "snake", data: { name: "conversation_id", layer: "application" } },
+      ],
+    },
+  ],
+});

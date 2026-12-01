@@ -16,7 +16,9 @@
     "ddd/named-hook-callback": "error",
     "ddd/no-clone-element": "error",
     "ddd/no-imperative-handle": "error",
-    "ddd/request-via-queue": "error"
+    "ddd/request-via-queue": "error",
+    "ddd/acl-boundary": "error",
+    "ddd/no-upstream-shape": "error"
   },
   "overrides": [
     {
