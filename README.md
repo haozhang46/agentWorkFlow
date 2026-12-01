@@ -37,13 +37,13 @@ docker compose up -d --build
 
 ## 私有部署 / CD
 
-自建 Dify、主机清单与 CD 细节在 **私有 submodule** `deploy/`（需权限）：
+自建 Dify、主机清单与 CD 细节在 **私有 submodule** `deploy/`（需授权）。说明见 [`docs/cd.md`](./docs/cd.md)。
 
 ```bash
 git submodule update --init --remote deploy
 ```
 
-说明见 [`docs/cd.md`](./docs/cd.md)。公开克隆者可忽略 submodule，只用 Cloud Dify + 本地 `pnpm` / 通用 Docker。
+公开克隆者可忽略 submodule，只用 Dify Cloud + 本地 `pnpm` / 通用 Docker。
 
 ## Windows without Docker Desktop
 

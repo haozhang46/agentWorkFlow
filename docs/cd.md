@@ -1,11 +1,11 @@
 # CD（公开说明）
 
-本仓库面向公开；**主机 IP、密钥、Dify 私有 compose** 在私有 Git submodule `deploy/`（`map` 仓分支 `agentWorkFlow-deploy`）。
+本仓库面向公开；**主机、密钥、自建 Dify compose** 只在私有 Git submodule `deploy/`（需授权才能拉）。
 
 ## 克隆含私有部署
 
 ```bash
-git clone --recurse-submodules https://github.com/haozhang46/agentWorkFlow.git
+git clone --recurse-submodules <this-repo-url>
 # 已有克隆：
 git submodule update --init --remote deploy
 ```
